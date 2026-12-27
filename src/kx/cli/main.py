@@ -15,15 +15,21 @@ AREAS = (views, decide, runs, replay, remote, board, kaggle, guard, workers, set
 
 
 def build_parser(parser_class=argparse.ArgumentParser) -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--json", action="store_true", help="one JSON document on stdout")
-    p = parser_class(prog="kx", parents=[common],
-                                description="kx: the ledger and Kaggle interface of a competition. `kx` alone: what happened since you last looked, and what needs you (on a terminal, settle it there). `kx status`: everything going on.",
-                                epilog="exit codes: 0 ok · 1 error · 2 usage · 3 needs confirmation · 4 over budget/limit · 5 not comparable · 6 kx wait: failed or stalled instead")
+    json_flag = dict(action="store_true", help="one JSON document on stdout")
+    p = parser_class(
+        prog="kx",
+        description="kx: the ledger and Kaggle interface of a competition. `kx` alone: what happened since you last "
+                    "looked, and what needs you (on a terminal, settle it there). `kx status`: everything going on.",
+        epilog="exit codes: 0 ok · 1 error · 2 usage · 3 needs confirmation · 4 over budget/limit · 5 not comparable "
+               "· 6 kx wait: failed or stalled instead",
+    )
+    p.add_argument("--json", **json_flag)
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
 
     def add(subs, name, help_, **kw):
-        sp = subs.add_parser(name, parents=[common], help=help_, description=help_, **kw)
+        sp = subs.add_parser(name, help=help_, description=help_, **kw)
+        # A nested parser's default must not reset an explicit --json on the parent.
+        sp.add_argument("--json", default=argparse.SUPPRESS, **json_flag)
         if help_ is argparse.SUPPRESS:  # internal (worker-run, remote watch): argparse < 3.14 would list it anyway
             subs._choices_actions = [a for a in subs._choices_actions if a.dest != name]
         return sp

@@ -44,6 +44,16 @@ def read_git(*args):
     return subprocess.check_output(["git", *args], text=True)
 
 
+def test_json_can_come_before_or_after_replay_and_nested_commands():
+    from kx.cli.main import build_parser
+    parser = build_parser()
+    for args in ("--json check r42", "check r42 --json", "--json rerun r42 --dry-run",
+                 "promote --json r42", "--json history verify", "history --json verify", "history verify --json"):
+        assert parser.parse_args(args.split()).json
+    child = parser.parse_args("exec -- python train.py --json".split())
+    assert not child.json and child.cmd[-1] == "--json"
+
+
 @pytest.fixture
 def model(comp, monkeypatch):
     for name in ("AUTHOR", "COMMITTER"):
