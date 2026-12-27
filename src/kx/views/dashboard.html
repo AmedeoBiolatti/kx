@@ -344,6 +344,13 @@ details.table-view summary { cursor: pointer; color: var(--muted); font-size: 12
 .need .refs .btn.small { padding: 0 7px; }
 .copy { font: 11px var(--mono); color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; margin-left: 4px; cursor: pointer; vertical-align: 1px; }
 .portable { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0 12px; }
+.replay { margin: 12px 0; min-width: 0; }
+.replay-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.replay-head button { margin-left: auto; }
+.replay .command-line { margin-top: 6px; padding-bottom: 0; }
+.replay-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); }
+.replay-item .cmd { font-size: 12px; }
+.replay-item .wrap { min-width: 0; }
 .portable .copy { padding: 3px 7px; color: var(--ink-2); font: 12px/1.45 system-ui, sans-serif; margin: 0; }
 .copy:hover { color: var(--accent-ink); border-color: var(--accent); }
 /* a run's config and metrics: one key a row, several columns of them */
@@ -1081,13 +1088,13 @@ function meanBand(lines, n = 240) {  // runs alike but for the seed: their mean 
   return { mean, band };
 }
 function seedKey(r) {  // runs alike but for the seed: the same kind, code, command and config, leaving out the seed
-  if (!r.git_sha || (r.git_dirty && !r.patch)) return "run " + r.run;
+  if (!r.git_sha || (r.git_dirty && !r.patch) || r.repeat_key === "unknown") return "run " + r.run;
   const c = flatten(r.config || {}), keys = Object.keys(c).filter(k => !/(^|[._-])seeds?$/i.test(k)).sort();
   // Keep argument boundaries. A seed flag inside a quoted script is part of the script.
   const cmd = Array.isArray(r.command) ? r.command.filter((arg, i, args) =>
     !/^--?seeds?=.+$/i.test(arg) && !/^--?seeds?$/i.test(arg) && !/^--?seeds?$/i.test(args[i - 1]))
     : (r.command || "").replace(/(^|\s)--?seeds?(=|\s+)\S+/gi, "");
-  return keys.length || cmd.length ? JSON.stringify([r.kind, r.git_sha, r.patch || null, cmd, keys.map(k => [k, c[k]])]) : "run " + r.run;
+  return keys.length || cmd.length ? JSON.stringify([r.kind, r.git_sha, r.patch, r.repeat_key, cmd, keys.map(k => [k, c[k]])]) : "run " + r.run;
 }
 
 function curveCard(name, c, t0, prefs, rerender, height, an, x, run) {
@@ -1218,6 +1225,39 @@ function numberGrid(obj) {
   return h("div", { class: "kvgrid" }, Object.entries(obj).map(([k, v]) => h("div", {}, h("span", { class: "k", title: k }, k),
     h("span", { class: "v", title: typeof v === "number" ? String(v) : null }, typeof v === "number" ? fmt(v) : cellText(v)))));
 }
+function replayBox(r) {
+  const ref = r.permanent || r.run, recipe = r.env?.replay;
+  const meta = recipe && Array.isArray(recipe.inputs) ? [recipe.data, plural(recipe.inputs.length, "input"), r.seed != null ? "seed " + r.seed : null].filter(Boolean).join(" · ") : "Legacy run";
+  const title = h("div", { class: "replay-head" }, h("strong", {}, "Reproducibility"), h("span", { class: "dim" }, meta));
+  if (r.parent && recipe?.source) title.append(textButton("Compare with original", () => {
+    setSelection([r.parent, r.run]); showCompare();
+  }));
+  const result = h("div", { "aria-live": "polite" });
+  const button = h("button", { class: "btn", title: "Verify local files and check the last fetched Git refs. Large files may take time.", onclick: async () => {
+    button.disabled = true;
+    button.textContent = "Checking…";
+    try {
+      const p = await api("check?run=" + encodeURIComponent(ref));
+      const state = p.ready ? badge("Ready here", "good") : p.fetchable ? badge("Needs fetch", "warning") : badge("Blocked", "critical");
+      const share = p.shared ? badge("Published", "good") : badge("Handoff incomplete", "warning");
+      const issues = p.checks.filter(c => c.state !== "ok");
+      const row = c => h("div", { class: "replay-item" },
+        h("div", { class: "wrap" }, h("strong", {}, c.name), " · ", c.detail,
+          c.fix ? h("div", { class: "cmd" }, c.fix) : null),
+        c.fix && /^kx (fetch|pin|push|history|wait|data)\b/.test(c.fix) ? copyBtn(c.fix, "Copy") : null);
+      const passed = p.checks.filter(c => c.state === "ok");
+      const details = passed.length ? h("details", {}, h("summary", {}, plural(passed.length, "check") + " passed"), passed.map(row)) : null;
+      const content = h("div", {}, h("div", { class: "portable" }, state, share), issues.map(row), details,
+        h("div", { class: "command-line" }, copyBtn("kx check " + ref, "Copy check"),
+          p.fetchable ? copyBtn("kx rerun " + ref, "Copy rerun preview") : null,
+          p.fetchable && r.kind === "probe" ? copyBtn("kx promote " + ref, "Copy promotion preview") : null));
+      result.replaceChildren(content);
+    } catch (e) { result.replaceChildren(errBox(e)); }
+    finally { button.disabled = false; button.textContent = "Check again"; }
+  } }, "Check replay");
+  title.append(button);
+  return h("div", { class: "card replay" }, title, result);
+}
 async function showRun(ref, push = true) {
   const key = `${COMP} ${ref}`;
   let first = true;
@@ -1254,6 +1294,7 @@ async function showRun(ref, push = true) {
       out.push(d);
     }
     else out.push(details);
+    if (r.status !== "running") out.push(replayBox(r));
     if (r.notes && r.notes.length) out.push(h("h2", {}, "Notes"), r.notes.map(n => h("div", { class: "note" }, h("div", { class: "when" }, `${ago(n.ts)} ago · ${n.author || ""}`), h("div", { class: "wrap" }, n.text))));
     if (r.config && typeof r.config === "object") out.push(h("h2", {}, "Config", h("span", { class: "h2sub" }, `${Object.keys(flatten(r.config)).length} keys`)), configTable(r.config));
     else if (r.config != null) out.push(h("h2", {}, "Config"), h("pre", {}, String(r.config)));

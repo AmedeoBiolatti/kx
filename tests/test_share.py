@@ -1108,3 +1108,86 @@ def test_git_replay_recovers_local_numbers_without_reusing_another_run_folder(ma
         assert model.read_bytes() == b"local"
     with kx.run("new") as new:
         assert new.id.startswith("r0003-") and model.read_bytes() == b"local"
+
+
+def test_replay_handoff_keeps_input_identity_under_colliding_numbers(machines, storage, capsys):
+    """Code and outputs travel by explicit pin. The name inside a script still means the run it saw on A."""
+    from conftest import commit
+
+    a = machines("a")
+    (a / "train.py").write_text("raise SystemExit('wrong code')\n")
+    commit(a)
+    with kx.run("weights") as original:
+        original.artifact("model.pt").write_text("from laptop")
+    (a / "train.py").write_text("""
+import kx
+from helper import suffix
+with kx.run("predict") as r:
+    r.artifact("answer").write_text(kx.output('r1', 'model.pt').read_text() + suffix)
+    r.score(0.82, kx.Protocol('validation'))
+""")
+    (a / "helper.py").write_text("suffix = ' via probe'\n")
+    from kx.cli.main import main
+    assert main(["exec", "--probe", "--json", "--", "python", "train.py"]) == 0
+    capsys.readouterr()
+    assert run_kx("push", capsys=capsys)[0] == 0
+    b = machines("b")
+    with kx.run("different weights") as local:
+        local.artifact("model.pt").write_text("from desktop")
+    assert run_kx("pull", capsys=capsys)[0] == 0
+    assert run_kx("history", "verify", capsys=capsys)[0] == 0
+    code, c = run_kx("check", "laptop/r2", capsys=capsys)
+    assert code == 1 and not c["ready"] and not c["shared"]
+    assert {e["name"] for e in c["checks"] if e["state"] == "blocked"} >= {"commit"}
+    assert not any(f["path"].startswith("code/") for f in run_kx("storage", "list", "laptop/r2", capsys=capsys)[1])
+    machines("a")
+    git(a, "push")
+    code, first = run_kx("check", "r2", capsys=capsys)
+    assert code == 0 and not first["shared"] and first["ready"]
+    assert any("kx pin" in (e["fix"] or "") for e in first["checks"])
+    assert run_kx("pin", "r2", "code", capsys=capsys)[0] == 0
+    assert run_kx("pin", "r1", "model.pt", capsys=capsys)[0] == 0
+    assert run_kx("push", capsys=capsys)[0] == 0
+    assert run_kx("check", "r2", "--shared", capsys=capsys)[0] == 0
+    machines("b")
+    git(b, "fetch")
+    code, after = run_kx("check", "laptop/r2", "--shared", capsys=capsys)
+    assert code == 0 and not after["ready"] and after["shared"] and after["fetchable"]
+    assert {e["path"] for e in after["downloads"]} == {"code/uncommitted.patch", "code/untracked.tar.gz", "model.pt"}
+    assert run_kx("rerun", "laptop/r2", "--dry-run", capsys=capsys)[0] == 0
+    assert not kx.run_dir("laptop/r2").exists()
+    code, result = run_kx("rerun", "laptop/r2", "--yes", capsys=capsys)
+    assert code == 0, result
+    assert kx.output(result["run"], "answer").read_text() == "from laptop via probe"
+    assert kx.output("r1", "model.pt").read_text() == "from desktop"
+    assert run_kx("check", "laptop/r2", capsys=capsys)[0] == 0
+    assert run_kx("push", capsys=capsys)[0] == 0
+    machines("a")
+    assert run_kx("pull", capsys=capsys)[0] == 0
+    code, child = run_kx("show", result["permanent"], capsys=capsys)
+    assert code == 0 and child["parent"] == first["run"] and child["scores"][0]["value"] == 0.82
+    assert run_kx("history", "verify", capsys=capsys)[0] == 0
+
+
+def test_replay_can_use_a_frozen_submitted_input(machines, storage, capsys):
+    from kx.cli.main import main
+    submittable(machines("a"))
+    assert run_kx("submit", "r1", "-m", "remember", "--yes", capsys=capsys)[0] == 0
+    script = ("import kx; p = kx.output('r1', 'submission.csv'); "
+              "kx.current_run().artifact('copy').write_bytes(p.read_bytes())")
+    assert main(["exec", "--json", "--", "python", "-c", script]) == 0
+    capsys.readouterr()
+    assert run_kx("push", capsys=capsys)[0] == 0
+    machines("b")
+    assert run_kx("pull", capsys=capsys)[0] == 0
+    code, check = run_kx("check", "laptop/r2", "--shared", capsys=capsys)
+    assert code == 0 and check["downloads"][0]["path"].endswith("/submission.csv")
+    # A new local version can coexist with the immutable submission used by the recorded run.
+    newer = kx.run_dir("laptop/r1") / "submission.csv"
+    newer.parent.mkdir(parents=True, exist_ok=True)
+    newer.write_text("id,y\n1,0.9\n")
+    assert run_kx("pin", "laptop/r1", "submission.csv", capsys=capsys)[0] == 0
+    code, replay = run_kx("rerun", "laptop/r2", "--yes", capsys=capsys)
+    assert code == 0 and kx.output(replay["run"], "copy").read_text() == "id,y\n1,0.5\n"
+    assert newer.read_text() == "id,y\n1,0.9\n"
+    assert any(f["pending"] for f in run_kx("storage", "list", "laptop/r1", capsys=capsys)[1])

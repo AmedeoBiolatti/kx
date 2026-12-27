@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import platform
 import socket
 import subprocess
@@ -31,6 +32,33 @@ def gpus() -> list[str]:
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
+
+
+def repeat_key(env):
+    """Runs with different input bytes or working directories cannot be seed repeats."""
+    if not isinstance(env, dict) or not env.get("replay"):
+        return None
+    plan = env["replay"]
+    try:
+        files = sorted((i.get("uid", "data"), i["path"], i["sha256"]) for i in plan["inputs"])
+        code = [i["sha256"] for i in plan["code"]]
+        return _sha(json.dumps([plan["cwd"], plan["data"], files, code, env.get("uv_lock")]).encode())
+    except (KeyError, TypeError, AttributeError):
+        return "unknown"
+
+
+def record_runtime(directory: Path):
+    """Capture the Python that calls kx inside exec. The launcher can be a different venv or machine."""
+    from kx.runs.objects import atomic_json
+    path = directory / "env/runtime.json"
+    if path.exists():
+        return
+    try:
+        pkgs = packages()
+        atomic_json(path, {"python": sys.version.split()[0], "platform": platform.platform(),
+                           "packages": _sha("\n".join(pkgs).encode()), "installed": pkgs})
+    except (OSError, ValueError):
+        pass  # missing environment details shouldn't prevent a command from logging its result
 
 
 def capture(root: Path) -> tuple[dict, list[str]]:

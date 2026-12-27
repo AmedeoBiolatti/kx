@@ -7,11 +7,11 @@ from __future__ import annotations
 import argparse
 import sys
 
-from kx.cli import board, common, decide, guard, kaggle, remote, runs, setup, views, workers
+from kx.cli import board, common, decide, guard, kaggle, remote, replay, runs, setup, views, workers
 from kx.ledger.config import KxError
 from kx.views.text import emit_json, kv
 
-AREAS = (views, decide, runs, remote, board, kaggle, guard, workers, setup)  # the order commands appear in `kx --help`
+AREAS = (views, decide, runs, replay, remote, board, kaggle, guard, workers, setup)  # the order commands appear in `kx --help`
 
 
 def build_parser(parser_class=argparse.ArgumentParser) -> argparse.ArgumentParser:

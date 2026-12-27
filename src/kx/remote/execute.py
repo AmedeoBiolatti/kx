@@ -30,6 +30,7 @@ from kx.remote import hosts
 from kx.remote.script import env_lines, env_spec, run_sh
 from kx.runs import tracking
 from kx.runs.execute import ProgressSniffer
+from kx.runs.inputs import check_needs, collect as _inputs
 from kx.runs.objects import atomic_json
 
 q = shlex.quote
@@ -128,46 +129,6 @@ def ship_data(t, comp, dest: str, needs=()) -> str | None:
     return version
 
 
-def check_needs(comp, needs) -> list[str]:
-    """`kx exec --needs` paths: inside the data folder, there, and not the competition's own files (those always go)."""
-    from kx.ledger import blobs
-    d = _data.data_dir(comp)
-    out = []
-    for n in needs or ():
-        rel = Path(n.rstrip("/"))
-        if rel.is_absolute() or ".." in rel.parts or not rel.parts:
-            raise KxError(f"--needs {n}: a path inside the data folder, like derived/fp-v1", code=2)
-        if rel.parts[0] == "data" and not (d / rel).exists():  # data/derived/x as the repo's data link shows it
-            rel = Path(*rel.parts[1:])
-        with Store(comp) as st:
-            # Fetch a whole pinned directory even if an earlier run downloaded just one of its shards.
-            blobs.fetch(st, "data", [rel.as_posix()])
-        out.append(rel.as_posix())
-    return out
-
-
-def _inputs(comp, needs):
-    """Resolve RUN:FILE before acquiring a runtime. Keep storage access and the ledger on the workspace."""
-    from kx.kaggle.artifacts import sha256
-    from kx.ledger import blobs, refs
-    data, inputs = [], []
-    for spec in needs:
-        ref, sep, path = spec.partition(":")
-        if not sep or not ref:
-            data.append(spec)
-            continue
-        with Store(comp) as st:
-            identity = refs.describe(st, ref)
-            if identity["entity"] != "runs":
-                raise KxError(f"--needs {spec} must name a run", fix="--needs laptop/r42:ckpt/best.pt")
-            src = blobs.resolve(st, identity["local"], path)
-            short = "r" + str(st.get_run(identity["local"])["n"])
-        aliases = {ref, short, identity["permanent"], identity["qualified"], identity["local"]}
-        inputs.append((src, {"run": identity["permanent"], "uid": identity["uid"], "path": path,
-                             "aliases": sorted(aliases), "sha256": sha256(src)}))
-    return check_needs(comp, data), inputs
-
-
 def _ship_inputs(t, job, inputs):
     if not inputs:
         return
@@ -188,18 +149,20 @@ def _code_archive(root: Path, sha: str, dest: Path):
 
 def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experiment", config=None, tags=(), group=None,
                seed=None, parent=None, timeout=None, gpus: int = 0, detach=False,
-               echo=True, needs=(), task=None) -> tuple[str, int]:
+               echo=True, needs=(), task=None, replay=None) -> tuple[str, int]:
     """Run cmd on a host as a tracked run; returns (run id, exit code). With detach, returns once it started."""
     if not cmd:
         raise KxError("nothing to run", fix="kx exec --on HOST [options] -- <command> ...")
     comp = _config.load()
     h = hosts.get(host_name, comp)
-    needs, inputs = _inputs(comp, needs)
+    items = _inputs(comp, needs) if replay is None else replay["items"]
+    inputs = [(src, row) for src, row in items if "uid" in row]
+    needs = [row["path"] for _, row in items if "uid" not in row]
     if h.usd_per_hour:
         with Store(comp) as st:
             budgets.check(st, actors.current(), {"cloud_usd": h.usd_per_hour / 60})
     act = tracking.begin(hypothesis or shlex.join(cmd), config, parent=parent, tags=tags, group=group, seed=seed,
-                         kind=kind, command=cmd, gpus=0, host=h.name, task=task)
+                         kind=kind, command=cmd, gpus=0, host=h.name, task=task, items=items, replay=replay)
     store, r = act.store, act.run
     runtime, starting = None, False
     try:
@@ -219,7 +182,7 @@ def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experim
         version = ship_data(t, comp, w["data"], needs)
         script = run_sh(h, r.id, r.name, uid=r.uid, permanent=r.permanent, cmd=cmd,
                         cwd="." if cwd.startswith("..") else cwd, data_version=version,
-                        env=env_spec(root, sha, h.torch), timeout=timeout)
+                        env=env_spec(root, sha, h.torch, probe=bool(row["git_dirty"])), timeout=timeout)
         (r.dir / "run.sh").write_text(script)
         with tempfile.TemporaryDirectory(prefix="kx-job-") as tmp:  # the job folder: run.sh, the code, a probe's patch
             job = Path(tmp)

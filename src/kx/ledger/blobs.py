@@ -334,6 +334,25 @@ def _manifests(st, *, owner=None, sha=None):
         ) f LEFT JOIN runs r ON r.uid=f.owner ORDER BY f.path""", args + args)
 
 
+def recorded_file(st, owner, root, item):
+    """Resolve the recorded bytes, including a submitted snapshot known by its original filename."""
+    path, digest = item["path"], item.get("sha256")
+    local = safe(root, path)
+    shared = st.one("SELECT * FROM kx_files WHERE owner=? AND path=? AND role!='submission'", (owner, path))
+    pin = st.one("SELECT sha256 FROM kx_pins WHERE owner=? AND path=?", (owner, path))
+    if owner != "data" and digest:
+        frozen = st.one("SELECT * FROM kx_files WHERE owner=? AND role='submission' AND sha256=? AND path IN (?,?)",
+                        (owner, digest, path, f"{digest}/{path}"))
+        if frozen:
+            # A pin at the original name doesn't shadow the separately addressed submission.
+            saved = _dest(st, frozen)
+            if (saved.exists() or not local.is_file() or local.stat().st_size != frozen["size"]
+                    or sha256(local) != digest):
+                local = saved
+            return local, frozen, None
+    return local, shared, pin
+
+
 def listing(st, owner=None):
     out = []
     rows = _manifests(st, owner=owner)
@@ -511,17 +530,11 @@ def _staged(run_ref, path):
     root = Path(os.environ["KX_RUN_DIR"]).parent / "inputs"
     index = root / "index.json"
 
-    def normalize(value):
-        prefix, sep, number = str(value).lower().rpartition("/")
-        if re.fullmatch("r?[0-9]+", number):
-            number = "r" + str(int(number.lstrip("r")))
-        return prefix + sep + number
-
-    ref = normalize(run_ref)
+    from kx.runs.inputs import matches
     if index.is_file():
         try:
             for entry in json.loads(index.read_text()):
-                if rel == entry["path"] and ref in {normalize(a) for a in entry["aliases"]}:
+                if matches(entry, run_ref, rel):
                     p = safe(root, f"{entry['uid']}/{rel}")
                     if sha256(p) != entry["sha256"]:
                         raise KxError(f"SHA-256 mismatch for staged input {rel}")
@@ -537,5 +550,6 @@ def output(run_ref, path: str) -> Path:
     from kx.runs.tracking import remote
     if remote():
         return _staged(run_ref, path)
+    from kx.runs import inputs
     with open_store() as st:
-        return resolve(st, run_ref, path)
+        return inputs.output(st, run_ref, str(path))

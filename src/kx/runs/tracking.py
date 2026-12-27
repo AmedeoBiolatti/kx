@@ -8,7 +8,6 @@ import shutil
 import socket
 import sqlite3
 import sys
-import tarfile
 import threading
 import time
 import traceback
@@ -24,7 +23,7 @@ from kx.ledger.config import KxError
 from kx.ledger.store import HEARTBEAT_S, Store, dumps, loads, now, proc_start
 from kx.runs import environment as _env, git
 from kx.runs.compare import se_from_breakdown
-from kx.runs import objects
+from kx.runs import objects, snapshot
 from kx.runs.objects import atomic_json
 from kx.runs.protocol import Protocol, register, split, split_text
 
@@ -147,28 +146,6 @@ class _Heartbeat(threading.Thread):
         self.join(timeout=5)
 
 
-def _save_patch(root: Path, dest: Path) -> str | None:
-    """Save uncommitted tracked changes and untracked files; return their combined sha256 prefix."""
-    import hashlib
-    import subprocess
-
-    dest.mkdir(parents=True, exist_ok=True)
-    diff = subprocess.run(["git", "diff", "HEAD", "--binary"], cwd=root, capture_output=True).stdout
-    (dest / "uncommitted.patch").write_bytes(diff)
-    h = hashlib.sha256(diff)
-    files = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=root,
-                           capture_output=True).stdout.split(b"\0")
-    files = sorted(f.decode() for f in files if f)
-    if files:
-        with tarfile.open(dest / "untracked.tar.gz", "w:gz") as tf:
-            for f in files:
-                p = root / f
-                if p.is_file():
-                    tf.add(p, arcname=f)
-                    h.update(f.encode() + b"\0" + p.read_bytes())
-    return h.hexdigest()[:16] if diff or files else None
-
-
 @dataclass
 class _Active:
     store: Store
@@ -192,9 +169,31 @@ def _parent(store: Store, parent):
         raise
 
 
+def _entry_point(command, tree, cwd):
+    """Keep arguments separate and make paths into the original checkout portable to a fresh worktree."""
+    entry = list(command or sys.argv)
+    if not command and entry and entry[0].endswith(".py") and Path(entry[0]).resolve().is_relative_to(tree):
+        if sys.orig_argv[1:2] == ["-m"] and len(sys.orig_argv) > 2:
+            return ["python", "-m", sys.orig_argv[2], *entry[1:]], "exec"
+    for i, word in enumerate(entry):
+        if not isinstance(word, str):
+            continue
+        flag, sep, path = word.partition("=") if word.startswith("-") else ("", "", word)
+        if not (path == str(tree) or path.startswith(str(tree) + os.sep)) or ".." in Path(path).parts:
+            continue
+        parts = Path(path).relative_to(tree).parts
+        if parts and parts[0] in (".kx", ".venv"):
+            continue
+        rel = os.path.relpath(path, cwd)
+        if i == 0 and command and "/" not in rel:
+            rel = "./" + rel
+        entry[i] = flag + sep + rel
+    return entry, "exec" if command else "python"
+
+
 def begin(hypothesis: str, config: dict | None = None, *, parent=None, tags=(), group=None, seed=None,
           kind: str = "experiment", command: list[str] | None = None, gpus: int = 0, host: str | None = None,
-          task=None) -> _Active:
+          task=None, items=(), replay=None) -> _Active:
     """Create a running run (shared by kx.run and kx exec; host: the remote host it runs on, None for here; task: the
     task it is for, when the caller names it)."""
     if kind not in RUN_KINDS:
@@ -205,7 +204,7 @@ def begin(hypothesis: str, config: dict | None = None, *, parent=None, tags=(), 
     rules.check_room(comp, what="a new run")
     store = Store(comp, auto_backup=True)
     try:
-        _data.ensure_link(comp)
+        _data.ensure_link(comp, replay["root"] if replay else None)
         root = Path.cwd()
         g = git.info(root)
         if g is None:
@@ -221,21 +220,41 @@ def begin(hypothesis: str, config: dict | None = None, *, parent=None, tags=(), 
             budgets.check(store, who, {"gpu_hours": 0.01 * gpus})
         if seed is None and isinstance(config, dict) and isinstance(config.get("seed"), int):
             seed = config["seed"]
-        env, _ = _env.capture(comp.main_root)
+        tree = Path(g["worktree"])
+        env, packages = _env.capture(tree)
+        entry, launch = _entry_point(command, tree, root)
+        manifest = _data.manifest(comp)["files"]
+        recipe = env["replay"] = {
+            "version": 1, "cwd": root.relative_to(tree).as_posix(), "launch": launch,
+            "data": _data.version_of(manifest) if manifest else None,
+            "inputs": [item for _, item in items], "code": [],
+        }
+        if replay:
+            recipe.update(action=replay["action"], source=replay["source"])
         task_id = _tasks.get(store, task)["id"] if task else _tasks.current(store, root, who.name, hypothesis)
         with store.transaction():
             parent_id = _parent(store, parent)
             started = now()
             key = store.new("runs", {
                 "created": started, "status": "running", "kind": kind, "hypothesis": hypothesis, "config": dumps(config),
-                "command": json.dumps(command or sys.argv), "author": who.name, "task": task_id, "parent": parent_id,
+                "command": json.dumps(entry), "author": who.name, "task": task_id, "parent": parent_id,
                 "grp": group, "seed": seed, "git_sha": g["sha"], "git_branch": g["branch"], "git_dirty": int(g["dirty"]),
                 "worktree": g["worktree"], "host": socket.gethostname(), "pid": os.getpid(),
                 "pid_start": proc_start(os.getpid()), "heartbeat": started, "env": dumps(env), "gpus": gpus or None})
             r = Run(store, key)
             store.add_tags(r.id, tags)
-        if g["dirty"]:
-            store.update("runs", {"patch": _save_patch(Path(g["worktree"]), r.dir / "code")}, id=r.id)
+        try:
+            if g["dirty"]:
+                patch, recipe["code"] = snapshot.save(tree, r.dir)
+                store.update("runs", {"patch": patch, "env": dumps(env)}, id=r.id)
+            # Package names can be private. Keep the full list local unless the user pins it.
+            (r.dir / "env").mkdir(exist_ok=True)
+            (r.dir / "env/packages.txt").write_text("\n".join(packages) + "\n")
+        except (OSError, ValueError, KxError) as e:
+            store.update("runs", {"status": "failed", "finished": now(), "error": str(e)}, id=r.id)
+            if isinstance(e, KxError):
+                raise
+            raise KxError(f"cannot save the run environment or code: {e}") from None
     except BaseException:
         store.close()
         raise
@@ -283,6 +302,15 @@ def _ingest_extras(store: Store, r: Run):
     """notes.jsonl, logged_metrics.json and attach.json written by non-Python commands (and by kx.run on a remote
     host). Each is deleted once recorded: it is in the ledger then, not one of the run's files."""
     d = r.dir
+    if (p := d / "env/runtime.json").is_file() and not p.is_symlink() and not p.parent.is_symlink():
+        try:
+            runtime = json.loads(p.read_bytes())
+            env = loads(store.get_run(r.id)["env"]) or {}
+            env["runtime"] = {k: runtime[k] for k in ("python", "platform", "packages")
+                              if isinstance(runtime.get(k), str)}
+            store.update("runs", {"env": dumps(env)}, id=r.id)
+        except (OSError, ValueError, AttributeError):
+            pass
     if (p := d / "attach.json").exists():
         try:
             a = json.loads(p.read_text())
@@ -408,6 +436,8 @@ def current_run() -> Run | None:
     run_id = os.environ.get("KX_RUN_ID")
     if not run_id:
         return None
+    if os.environ.get("KX_RUN_DIR"):
+        _env.record_runtime(Path(os.environ["KX_RUN_DIR"]))
     if remote():
         return FileRun(Path(os.environ["KX_RUN_DIR"]), run_id)
     return Run(Store(_config.load()), run_id)

@@ -23,16 +23,23 @@ q = shlex.quote
 TORCH_INDEX = "https://download.pytorch.org/whl/"
 
 
-def env_spec(root: Path, sha: str, torch: str | None = None) -> tuple[str, bool, str | None]:
+def env_spec(root: Path, sha: str, torch: str | None = None, *, probe=False) -> tuple[str, bool, str | None]:
     """(key, locked, torch version) of the project's environment at sha. Environments are shared by runs whose uv.lock
     (else pyproject.toml) is the same, on hosts with the same torch index; with one, the lock's torch version is
     installed from it."""
     for name in ("uv.lock", "pyproject.toml"):
-        p = subprocess.run(["git", "show", f"{sha}:{name}"], cwd=root, capture_output=True)
-        if p.returncode == 0:
-            key = hashlib.sha256(p.stdout).hexdigest()[:12] + (f"-{torch}" if torch else "")
-            m = re.search(rb'^\[\[package\]\]\nname = "torch"\nversion = "([^"]+)"', p.stdout, re.M) if name == "uv.lock" else None
-            return key, name == "uv.lock", m.group(1).decode().split("+")[0] if (torch and m) else None
+        if probe:  # the shipped patch may change the dependencies
+            if not (root / name).is_file():
+                continue
+            content = (root / name).read_bytes()
+        else:
+            p = subprocess.run(["git", "show", f"{sha}:{name}"], cwd=root, capture_output=True)
+            if p.returncode:
+                continue
+            content = p.stdout
+        key = hashlib.sha256(content).hexdigest()[:12] + (f"-{torch}" if torch else "")
+        m = re.search(rb'^\[\[package\]\]\nname = "torch"\nversion = "([^"]+)"', content, re.M) if name == "uv.lock" else None
+        return key, name == "uv.lock", m.group(1).decode().split("+")[0] if (torch and m) else None
     return "none" + (f"-{torch}" if torch else ""), False, None
 
 
@@ -72,7 +79,7 @@ def run_sh(h, run_id: str, name: str, *, uid: str, permanent: str, cmd: list[str
     lines.append("export " + " ".join(f"{k}={q(v)}" for k, v in exports.items()) + ' KX_RUN_DIR="$R/out"')
     if data_version:
         lines.append(f'export KX_DATA_DIR="$B/data/{data_version}"')
-    lines.append(f'cd "$R/code/{cwd}" || finish 1' if cwd not in ("", ".") else 'cd "$R/code" || finish 1')
+    lines.append(f'cd "$R/code"/{q(cwd)} || finish 1' if cwd not in ("", ".") else 'cd "$R/code" || finish 1')
     run = shlex.join(cmd)
     if timeout is not None:
         run = f"if command -v timeout >/dev/null; then timeout -k 10 {timeout:g} {run}; else {run}; fi"

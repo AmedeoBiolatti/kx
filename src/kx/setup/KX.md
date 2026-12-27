@@ -70,6 +70,11 @@ with kx.run("what this run tests", config=cfg, seed=cfg["seed"], tags=["algorith
   `kx remote sync`, `kx remote kill R`. Files over 32 MB (checkpoints) stay on the host: `kx fetch R [PATH]`. A paid
   host costs money: say so before starting a long run there.
 - **Commit first.** An experiment refuses uncommitted code. `--probe` (`kind="probe"`) runs anyway and saves the patch.
+- **Repeat a result.** `kx check R` verifies local inputs. `kx check R --shared` checks the last fetched Git refs
+  and published manifests. Declare inputs with `--needs` on local and remote runs. Inspect probe files before
+  `kx pin R code`. Preview `kx rerun R` or `kx promote R` and review the code before adding `--yes`.
+  Reruns get a new ID and link to R. Promotion commits the probe to a new local branch and runs a clean experiment.
+  Both take `--on HOST` and `--detach`. Compare the new scores before claiming a result was reproduced.
 - **Scores are comparable only under the same protocol id** (`name@fingerprint`, a hash of everything passed to
   `kx.Protocol`). One protocol is the **reference**: `kx board`, `kx status` and `kx context` rank under it
   (`kx protocol list`, `kx protocol use NAME`). Scoring under a new name is a side evaluation. Never edit the

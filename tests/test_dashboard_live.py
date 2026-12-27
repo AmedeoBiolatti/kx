@@ -311,6 +311,7 @@ const probe = {...a, kind: 'probe', git_dirty: true, patch: 'p1', command: ['pyt
 const repeat = {...probe, run: 'r4', command: ['python', 'train.py', '--seed=2']};
 assert.equal(c.seedKey(probe), c.seedKey(repeat));
 assert.notEqual(c.seedKey(probe), c.seedKey({...repeat, patch: 'p2'}));
+assert.notEqual(c.seedKey({...probe, repeat_key: 'input1'}), c.seedKey({...repeat, repeat_key: 'input2'}));
 assert.notEqual(c.seedKey({...probe, patch: null}), c.seedKey({...repeat, patch: null}));
 assert.notEqual(c.seedKey(probe), c.seedKey({...repeat, command: ['python train.py']}));
 assert.notEqual(c.seedKey({...a, git_sha: null}), c.seedKey({...b, git_sha: null}));
