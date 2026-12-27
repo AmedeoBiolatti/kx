@@ -102,7 +102,7 @@ def _check_score(value, protocol) -> float:
     return value
 
 
-def _record_score(store: Store, run_id: str, value, protocol, *, se=None, breakdown=None, n=None) -> str:
+def _record_score(store: Store, run_id: str, value, protocol, *, se=None, breakdown=None, n=None, stamp=None) -> str:
     value = _check_score(value, protocol)
     pid = register(store, protocol)
     nums = [v for v in (breakdown or {}).values() if isinstance(v, (int, float))]
@@ -116,9 +116,16 @@ def _record_score(store: Store, run_id: str, value, protocol, *, se=None, breakd
         n = len(breakdown)
     first = store.one("SELECT 1 FROM scores WHERE run_id=? AND protocol_id=?", (run_id, pid)) is None
     store.insert("scores", {"run_id": run_id, "protocol_id": pid, "value": value, "se": se, "n": n,
-                            "breakdown": dumps(breakdown), "created": now()}, on="replace")
+                            "breakdown": dumps(breakdown), "created": stamp or now()}, on="replace")
     if first and (sp := split(store, pid)):  # kept on the run: a warning in its output is easily missed
-        store.add_note(run_id, "kx: " + split_text(sp) + ". Run settings belong in config=, not in the protocol")
+        if stamp:
+            row = store.get_run(run_id)
+            store.insert("notes", {"uid": f"job_{row['uid']}_split_{protocol.fingerprint}", "ts": stamp,
+                                   "run_id": run_id, "author": "kx",
+                                   "text": f"kx: {pid} has a different protocol version. Compare only matching versions."},
+                         on="ignore")
+        else:
+            store.add_note(run_id, "kx: " + split_text(sp) + ". Run settings belong in config=, not in the protocol")
     return pid
 
 
@@ -268,28 +275,38 @@ def begin(hypothesis: str, config: dict | None = None, *, parent=None, tags=(), 
     return _Active(store, r, hb, time.monotonic(), gpus)
 
 
-def end(act: _Active, error: BaseException | str | None = None):
+def end(act: _Active, error: BaseException | str | None = None, *, job_result=None):
     store, r = act.store, act.run
     if act.hb is not None:
         act.hb.stop()
     ingest_error = None
     try:
-        try:
-            ingest(store, r)
-        except KxError as e:  # never leave the run "running" because of a bad scores.json
-            ingest_error = e
-            error = error or f"scores not recorded: {e}"
-        if error is not None:
-            text = error if isinstance(error, str) else "".join(traceback.format_exception(error))
-            store.update("runs", {"status": "failed", "finished": now(), "error": text[-4000:]}, id=r.id)
-            print(f"kx: {r.name} failed", file=sys.stderr)
-        else:
-            store.update("runs", {"status": "done", "finished": now()}, id=r.id)
-            n = store.one("SELECT COUNT(*) FROM scores WHERE run_id=?", (r.id,))[0]
-            print(f"kx: {r.name} done ({n} score(s))", file=sys.stderr)
-        if act.gpus:
-            hours = act.gpus * (time.monotonic() - act.started) / 3600
-            budgets.charge(store, actors.current(), "gpu_hours", round(hours, 4), r.name)
+        with store.transaction():
+            row = store.get_run(r.id)
+            if row["status"] != "running":  # another local follower already collected it
+                return
+            stamp = job_result["finished"] if job_result else None
+            try:
+                ingest(store, r, stamp=stamp)
+            except KxError as e:  # never leave the run "running" because of a bad scores.json
+                ingest_error = e
+                detail = str(e).replace(str(r.dir), "<run>") if stamp else str(e)
+                error = error or f"scores not recorded: {detail}"
+            values = {"finished": stamp or now(), "status": "done"}
+            if job_result:
+                from kx.remote.jobs import record_result
+                values["env"] = record_result(store, row, job_result)
+            if error is not None:
+                text = error if isinstance(error, str) else "".join(traceback.format_exception(error))
+                values.update(status="failed", error=text[-4000:])
+                print(f"kx: {r.name} failed", file=sys.stderr)
+            else:
+                n = store.one("SELECT COUNT(*) FROM scores WHERE run_id=?", (r.id,))[0]
+                print(f"kx: {r.name} done ({n} score(s))", file=sys.stderr)
+            store.update("runs", values, id=r.id)
+            if act.gpus:
+                hours = act.gpus * (time.monotonic() - act.started) / 3600
+                budgets.charge(store, actors.current(), "gpu_hours", round(hours, 4), r.name)
         from kx import notify
         notify.quietly(store)  # a new best
     finally:
@@ -298,7 +315,7 @@ def end(act: _Active, error: BaseException | str | None = None):
         raise ingest_error
 
 
-def _ingest_extras(store: Store, r: Run):
+def _ingest_extras(store: Store, r: Run, stamp=None):
     """notes.jsonl, logged_metrics.json and attach.json written by non-Python commands (and by kx.run on a remote
     host). Each is deleted once recorded: it is in the ledger then, not one of the run's files."""
     d = r.dir
@@ -320,23 +337,33 @@ def _ingest_extras(store: Store, r: Run):
             pass
         p.unlink()
     if (p := d / "notes.jsonl").exists():
-        for line in p.read_text().splitlines():
+        for i, line in enumerate(p.read_text().splitlines()):
             try:
-                store.add_note(r.id, json.loads(line)["text"])
+                text = json.loads(line)["text"]
+                if stamp:  # identical note IDs and authors when two independent clones collect this job
+                    store.insert("notes", {"uid": f"job_{r.uid}_note_{i}", "ts": stamp, "run_id": r.id,
+                                           "author": store.get_run(r.id)["author"], "text": text}, on="ignore")
+                else:
+                    store.add_note(r.id, text)
             except (json.JSONDecodeError, KeyError, TypeError):
                 pass
         p.unlink()
     if (p := d / "logged_metrics.json").exists():
         try:
-            Run.log(r, **json.loads(p.read_text()))
+            values = json.loads(p.read_text())
+            if stamp:  # avoid appending a different timestamp to the same metrics file in each clone
+                combined = {**(loads(store.get_run(r.id)["metrics"]) or {}), **values}
+                store.update("runs", {"metrics": dumps(combined)}, id=r.id)
+            else:
+                Run.log(r, **values)
         except (json.JSONDecodeError, TypeError):
             pass
         p.unlink()
 
 
-def ingest(store: Store, r: Run) -> int:
+def ingest(store: Store, r: Run, *, stamp=None) -> int:
     """Record what a non-Python command wrote to the run dir (scores.json: a list or one entry), once."""
-    _ingest_extras(store, r)
+    _ingest_extras(store, r, stamp)
     path = r.dir / "scores.json"
     if not path.exists():
         return 0
@@ -350,7 +377,7 @@ def ingest(store: Store, r: Run) -> int:
             proto = Protocol(it["protocol"], direction=it.get("direction"), noise=it.get("noise", "independent"),
                              **(it.get("spec") or {}))
             _record_score(store, r.id, float(it["value"]), proto, se=it.get("se"), breakdown=it.get("breakdown"),
-                          n=it.get("n"))
+                          n=it.get("n"), stamp=stamp)
         except (KeyError, TypeError, ValueError) as e:
             raise KxError(f"{path}: bad entry {it!r} ({e})",
                           fix='entries look like {"protocol": "cv5", "spec": {...}, "value": 0.81, "breakdown": {...}}') from None

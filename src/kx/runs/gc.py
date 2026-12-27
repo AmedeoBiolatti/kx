@@ -76,9 +76,9 @@ def plan(store: Store, runs=(), failed_days: float = 7) -> dict:
             kept.append({"run": run_id, "why": protected[run_id]})
         else:
             paths, n = _freeable(store.run_dir(run_id))
-            from kx.remote.execute import info, ours
+            from kx.remote.execute import info
             inf = info(store, run_id) or {}  # a host copy goes only with the machine that launched the run
-            on_host = inf.get("host_copy") != "removed" and bool(inf.get("on_host")) and ours(store, row)
+            on_host = inf.get("host_copy") != "removed" and bool(inf.get("on_host")) and store.local_origin(row["origin"])
             if n or on_host:
                 out.append({"run": run_id, "why": why, "bytes": n, "files": len(paths),
                             **({"on_host": inf["host"]} if on_host else {})})

@@ -18,15 +18,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
 
 from kx.guard import actors, budgets, rules
 from kx.kaggle import data as _data
 from kx.ledger import config as _config
 from kx.ledger.config import KxError
-from kx.ledger.store import Store, age_s, now
-from kx.remote import hosts
+from kx.ledger.store import Store, age_s, dumps, loads, now, parse_ts
+from kx.remote import hosts, jobs
 from kx.remote.script import env_lines, env_spec, run_sh
 from kx.runs import tracking
 from kx.runs.execute import ProgressSniffer
@@ -45,7 +45,13 @@ LOW_DISK = 5 * 2**30       # with less free here, kx fetch leaves big files on t
 
 def info(store: Store, run_id: str) -> dict | None:
     p = store.run_dir(run_id) / INFO
-    return json.loads(p.read_text()) if p.exists() else None
+    if not p.is_file() or p.is_symlink() or p.parent.is_symlink():
+        return None
+    try:
+        inf = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    return inf if isinstance(inf, dict) and inf.get("host") else None
 
 
 def _save(run_dir: Path, inf: dict):
@@ -153,8 +159,13 @@ def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experim
     """Run cmd on a host as a tracked run; returns (run id, exit code). With detach, returns once it started."""
     if not cmd:
         raise KxError("nothing to run", fix="kx exec --on HOST [options] -- <command> ...")
+    from kx.runs.progress import number
+    if timeout is not None and (not number(timeout) or timeout <= 0):
+        raise KxError("timeout must be finite and positive")
     comp = _config.load()
     h = hosts.get(host_name, comp)
+    if not number(h.usd_per_hour) or h.usd_per_hour < 0:
+        raise KxError(f"{h.name}: usd_per_hour must be a non-negative number")
     items = _inputs(comp, needs) if replay is None else replay["items"]
     inputs = [(src, row) for src, row in items if "uid" in row]
     needs = [row["path"] for _, row in items if "uid" not in row]
@@ -197,19 +208,25 @@ def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experim
             store.insert("notes", {"run_id": r.id, "ts": now(), "author": "kx",
                                    "text": f"input {item['run']}:{item['path']} · sha256 {item['sha256']}"})
         inf = {"host": h.name, "kind": h.kind, "dir": h.dir, "path": w["path"], "sha": sha, "data_version": version,
-               "usd_per_hour": h.usd_per_hour, "launched": now(), "synced": None}
+               "usd_per_hour": h.usd_per_hour, "launched": now(), "synced": None, "job_uid": r.uid}
         inf |= ({"oauth": h.oauth, "accelerator": h.accelerator} if h.kind == "colab"
                 else {"ssh": h.ssh, "local": h.local, "ssh_opts": h.ssh_opts})
+        job = jobs.receipt(comp, row, inf, timeout)
+        if h.kind == "ssh":
+            t.write(f"{w['job']}/job.json", dumps(job))
+            t.run(f"mkdir -p {q(w['job'])}/out/.remote")
+        store.update("runs", {"env": dumps({**loads(row["env"]), "job": job})}, id=r.id)
         _save(r.dir, inf)
         starting = True
         t.start(w["job"])
     except BaseException as e:
-        if runtime and starting:
-            # The proxy may have disconnected after starting the command. Do not lose the job or its outputs.
+        if starting:
+            # A dropped SSH or proxy acknowledgement doesn't tell us whether the process started.
             act.hb.stop()
             store.close()
             raise KxError(f"{h.name}: could not confirm the launch of {r.name}: {e}",
-                          fix=f"kx remote sync {r.name}") from None
+                          fix=f"kx remote sync {r.name} before retrying",
+                          data={"run": r.name, "permanent": r.permanent, "launch_uncertain": True}) from None
         if runtime:
             try:
                 t.remove({"path": w["job"]})
@@ -370,12 +387,16 @@ def _poll(store: Store, run_id: str, inf: dict, again: bool = True, transport=No
     t = transport or _host(inf).transport
     try:
         _pull(t, inf, d)
+        if (d / ".remote" / "exit").exists():
+            # A transfer may have passed scores.json just before the command finished.
+            _pull(t, inf, d)
     except RuntimeGone:
         inf["host_copy"] = "lost"
         _save(d, inf)
         return "gone", None
     except (OSError, KxError) as e:
         inf["sync_error"] = str(e)
+        _save(d, inf)
         return "unreachable", None
     inf.pop("sync_error", None)
     inf["synced"] = now()
@@ -388,7 +409,7 @@ def _poll(store: Store, run_id: str, inf: dict, again: bool = True, transport=No
             return "ended", 1
     _save(d, inf)
     started = (d / ".remote" / "pid").exists()
-    if not started and inf.get("kind") == "colab" and (age_s(inf["launched"]) or 0) > 120:
+    if not started and (inf.get("job_uid") or inf.get("kind") == "colab") and (age_s(inf["launched"]) or 0) > 120:
         # A dropped launch request or a replacement runtime left no process to follow.
         return "gone", None
     state = t.alive(inf, started=started)
@@ -405,7 +426,12 @@ def _remote_run(st: Store, run_ref) -> tuple[str, dict]:
     run_id = st.resolve(run_ref)
     inf = info(st, run_id)
     if inf is None:
+        if jobs.metadata(st.get_run(run_id)):
+            job = jobs.describe(st, st.get_run(run_id), None)
+            raise KxError(f"{run_id} has no local connection to {job['host']}", fix=job["next"])
         raise KxError(f"{run_id} is not a remote run", fix=f"its files are here: kx path {run_id}")
+    if not inf.get("path") and ours(st, st.get_run(run_id), inf):
+        raise KxError(f"{run_id} has no executor path in {INFO}", fix="restore the original connection file")
     return run_id, inf
 
 
@@ -450,10 +476,16 @@ def follow(run_id: str, *, act=None, echo: bool = True, from_start: bool = True)
     """Stream a remote run's output until it ends, then record it. Ctrl-C stops following; the run goes on."""
     store = act.store if act is not None else Store(_config.load(), auto_backup=True)
     try:
-        inf = info(store, run_id)
-        if inf is None:
-            raise KxError(f"{run_id} is not a remote run")
+        run_id, inf = _remote_run(store, run_id)
         _only_ours(store, run_id, "follow")
+        row = store.get_run(run_id)
+        if row["status"] != "running":
+            # A second follower may have already collected and released this executor.
+            if act is not None:
+                act.hb.stop()
+                store.close()
+            result = (jobs.metadata(row) or {}).get("result") or {}
+            return 0 if row["status"] == "done" else result.get("exit") or inf.get("exit") or 1
         d, t = store.run_dir(run_id), _host(inf).transport
         offsets = {} if from_start else {n: (d / n).stat().st_size for n in ("stdout.log", "stderr.log") if (d / n).exists()}
         sniffer, polls, gone, down = ProgressSniffer(d), 0, 0, 0
@@ -491,49 +523,67 @@ def finalize(store: Store, run_id: str, inf: dict, code: int | None, act=None, w
     d = store.run_dir(run_id)
     row = store.get_run(run_id)
     if row["status"] != "running":
+        if act and act.hb:
+            act.hb.stop()
         store.close()
-        return code if code is not None else 1
+        return 0 if row["status"] == "done" else code or 1
+    host = row["host"] or inf["host"]  # another clone may use a different local alias
+    cancelled = (d / ".remote/cancelled").exists() or (why and code in (143, 129))
+    reason = None
     if code == 0:
         error = None
+    elif cancelled:
+        reason = "cancelled"
+        error = f"killed (kx remote kill) on {host}"
     elif code is None:
-        error = why or f"the process on {inf['host']} is gone without an exit code (host rebooted or out of memory?)"
+        reason = "lost"
+        error = why or f"the process on {host} is gone without an exit code (host rebooted or out of memory?)"
     elif code == 124:
+        reason = "timed_out"
         error = "time limit exceeded"
-    elif code in (143, 129) and why:
-        error = why
     else:
-        tail = (d / "stderr.log").read_bytes()[-3000:].decode(errors="replace") if (d / "stderr.log").exists() else ""
-        error = f"exit code {code} on {inf['host']}\n{tail}"
-    hours = None
+        tail = ""
+        if (d / "stderr.log").is_file():
+            with (d / "stderr.log").open("rb") as f:
+                f.seek(max(0, f.seek(0, 2) - 3000))
+                tail = f.read(3000).decode(errors="replace")
+        error = f"exit code {code} on {host}\n{tail}"
+    hours, finished = None, now()
     try:
         started = int((d / ".remote" / "started").read_text())
         ended = int((d / ".remote" / "ended").read_text()) if (d / ".remote" / "ended").exists() else int(time.time())
+        # The host clock records whole seconds and may be slightly behind the launcher.
+        completed = datetime.fromtimestamp(ended, timezone.utc)
+        finished = max(parse_ts(inf.get("launched")) or parse_ts(row["created"]) or completed, completed).isoformat()
         hours = max(0, ended - started) / 3600
-    except (OSError, ValueError):
+    except (OSError, ValueError, OverflowError):
         pass
-    if inf.get("usd_per_hour") and hours is not None:
-        budgets.charge(store, SimpleNamespace(name=row["author"]), "cloud_usd", round(inf["usd_per_hour"] * hours, 4),
-                       run_id)
-    inf.update(finished=now(), hours=hours, exit=code)
+    cost = round((inf.get("usd_per_hour") or 0) * hours, 4) if hours is not None else None
+    result = {"finished": finished, "hours": hours, "exit": code, "reason": reason, "cost_usd": cost}
+    inf.update(result)
     _save(d, inf)
     if inf.get("host_copy") == "lost":
         error = f"the Colab runtime for {inf['host']} was lost before all outputs came back"
-    elif rules.keep_here(store.comp) or inf.get("kind") == "colab":
+    elif (rules.keep_here(store.comp) and store.local_origin(row["origin"])) or inf.get("kind") == "colab":
         bring_home(store, run_id, inf)
     if act is None:
         act = tracking._Active(store, tracking.Run(store, run_id), None, time.monotonic(), 0)
     try:
-        tracking.end(act, error)
+        tracking.end(act, error, job_result=result)
     except KxError as e:
         print(f"kx: {e}", file=sys.stderr)
         return code or 1
     return code if code is not None else 1
 
 
-def ours(store: Store, row) -> bool:
-    """A run this machine launched: only it follows, kills and records it (another machine's remote.json comes with
-    the legacy share, so its files can be fetched from anywhere)."""
-    return store.local_origin(row["origin"])
+def ours(store: Store, row, inf=None) -> bool:
+    """Local launches and explicitly verified connections only. A Git pull never grants control."""
+    inf = info(store, row["id"]) if inf is None else inf
+    if inf and inf.get("job_uid") and inf["job_uid"] != row["uid"]:
+        return False
+    if store.local_origin(row["origin"]):
+        return True
+    return bool(inf and inf.get("attached_by") == store.origin and inf.get("job_uid") == row["uid"])
 
 
 def _only_ours(store: Store, run_id: str, what: str):
@@ -560,7 +610,7 @@ def _release_if_idle(store: Store, run_id: str, inf: dict) -> None:
 def running(store: Store) -> list:
     """This machine's remote runs still going."""
     return [r for r in store.all("SELECT * FROM runs WHERE status='running' ORDER BY n, id")
-            if (store.run_dir(r["id"]) / INFO).exists() and ours(store, r)]
+            if (inf := info(store, r["id"])) and inf.get("path") and ours(store, r, inf)]
 
 
 def sync(run_ref=None) -> list[dict]:
@@ -575,13 +625,13 @@ def sync(run_ref=None) -> list[dict]:
         try:
             inf, d = info(st, r["id"]), st.run_dir(r["id"])
             item = {"run": r["id"], "host": inf["host"], "state": r["status"]}
-            if r["status"] == "running" and not ours(st, r):
-                item["state"] = f"running, launched from {r['writer']}"
+            if not ours(st, r, inf):
+                item["state"] = f"{r['status']}, launched from {r['writer']}"
             elif inf.get("host_copy") == "lost" and r["status"] != "running":
                 item.update(complete=False, error="the Colab runtime was lost")
             elif r["status"] != "running" and inf.get("host_copy") == "removed":
                 item["complete"] = True
-            elif r["status"] != "running" and ours(st, r) and (rules.keep_here(comp) or inf.get("kind") == "colab"):
+            elif r["status"] != "running" and st.local_origin(r["origin"]) and (rules.keep_here(comp) or inf.get("kind") == "colab"):
                 bring_home(st, r["id"], inf)
                 item["complete"] = inf.get("host_copy") == "removed"
             elif r["status"] != "running":
@@ -627,7 +677,7 @@ def kill(run_ref) -> dict:
             _note_on_host(t, inf, st.run_dir(run_id))
         why = f"killed (kx remote kill) on {inf['host']}"
         if state == "unreachable":
-            why += f" ({inf['host']} could not be reached: the run may go on there)"
+            raise KxError(f"could not confirm that {run_id} stopped on {inf['host']}", fix=f"kx remote sync {run_id}")
         finalize(st, run_id, inf, code if code is not None else 143, why=why)
         return {"run": run_id, "host": inf["host"], "killed": True}
     finally:

@@ -220,7 +220,7 @@ class Transport:
         if not started:
             return "running"  # run.sh has not written its pid yet
         try:
-            p = self.run(f"kill -0 $(cat {shlex.quote(inf['path'])}/out/.remote/pid) 2>/dev/null", check=False, timeout=60)
+            p = self.run(self._process(inf) + 'kill -0 "$p" 2>/dev/null', check=False, timeout=60)
         except KxError:
             return "unreachable"
         if p.returncode == 0:
@@ -234,11 +234,27 @@ class Transport:
             raise KxError(f"{self.host.name}: refusing to delete {path}: not a run's folder")
         self.run(f"rm -rf -- {shlex.quote(path)}", timeout=600)
 
+    @staticmethod
+    def _process(inf: dict) -> str:
+        """Check the executor's boot and process start time. A stale PID can belong to a different job."""
+        require = "[ ! -r /proc/sys/kernel/random/boot_id ] || test -s process || exit 1\n" if inf.get("job_uid") else ""
+        return f"cd {shlex.quote(inf['path'])}/out/.remote || exit 1\n" + require + """
+test ! -f exit || exit 1
+p=$(cat pid) || exit 1
+[[ $p =~ ^[1-9][0-9]*$ && $p != 1 ]] || exit 1
+if [ -f process ]; then
+    actual=$(cat /proc/sys/kernel/random/boot_id && cut -d ' ' -f22 "/proc/$p/stat") || exit 1
+    [[ -n $actual && $actual == "$(cat process)" ]] || exit 1
+fi
+"""
+
     def stop(self, inf: dict, force: bool = False) -> None:
-        """TERM the run's process group (KILL with force)."""
-        sig, pidf = "KILL" if force else "TERM", f"{shlex.quote(inf['path'])}/out/.remote/pid"
-        self.run(f"test -f {pidf} && p=$(cat {pidf}) && (kill -{sig} -- -$p 2>/dev/null || kill -{sig} $p 2>/dev/null); true",
-                 check=False)
+        """Only signal the original job, even when connecting from a different clone."""
+        sig = "KILL" if force else "TERM"
+        script = self._process(inf) + f'touch cancelled && (kill -{sig} -- -"$p" || kill -{sig} "$p")'
+        if self.run(script, check=False, timeout=60).returncode:
+            raise KxError(f"{self.host.name}: unable to confirm the running process, stop not confirmed",
+                          fix="kx remote sync")
 
 
 @contextmanager

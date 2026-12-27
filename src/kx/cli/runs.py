@@ -64,13 +64,14 @@ def cmd_exec(a):
     from kx.runs.execute import run_command
     cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
     choose_host(a)
+    check_publish(a)
     if a.on:
         from kx.remote.execute import run_remote
         run_id, code = run_remote(cmd, a.on, hypothesis=a.hypothesis, kind="probe" if a.probe else "experiment",
                                   config=_config_arg(a.config), tags=a.tag or (), group=a.group, seed=a.seed,
                                   parent=a.parent, timeout=a.timeout, gpus=a.gpus or 0,
                                   detach=a.detach, echo=not a.json, needs=a.needs or (), task=a.task)
-        return _ran(run_id, code, host=a.on, detached=a.detach)
+        return _ran(run_id, code, host=a.on, detached=a.detach, publish=a.publish)
     if a.detach:
         return detach(a)
     started = on_started(a)
@@ -81,13 +82,40 @@ def cmd_exec(a):
     return _ran(run_id, code)
 
 
-def _ran(run_id: str, code: int, **extra) -> Out:
+def check_publish(a):
+    if not a.publish:
+        return
+    from kx.guard import actors
+    from kx.ledger.gitlog import GitLog
+    actors.not_worker("publishing job metadata")
+    if not a.on or not a.detach:
+        raise KxError("--publish requires --on HOST and --detach", code=2)
+    with S() as st:
+        log = GitLog(st)
+        if log.git("remote", "get-url", log.remote, check=False).returncode:
+            raise KxError(f"no Git remote {log.remote!r} for job publication")
+        if st.one("SELECT 1 FROM kx_conflicts LIMIT 1"):
+            raise KxError("resolve sharing conflicts before launching with --publish", fix="kx history conflicts")
+
+
+def _ran(run_id: str, code: int, *, publish=False, **extra) -> Out:
     """The end of kx exec: what the run came to (scores, rank, verdict against its parent or the best), so nobody
     has to ask with kx show and kx compare."""
     from kx.runs.compare import outcome, outcome_line
     with S() as st:
         permanent = st.portable("runs", run_id)
         o = None if extra.get("detached") else outcome(st, run_id)
+        if publish:
+            from kx.ledger import share
+            try:
+                extra["published"] = share.push(st, files=False)["tip"]
+            except (KxError, OSError) as exc:
+                raise KxError(f"{run_id} already launched, but metadata publication failed: {exc}",
+                              fix="retry kx push --no-files without launching again",
+                              data={"run": run_id, "permanent": permanent, "launched": True, "published": False}) from None
+    if publish:
+        return Out({"run": run_id, "permanent": permanent, "exit": code, **extra, "result": o},
+                   f"{permanent} launched and published · kx jobs", code)
     return Out({"run": run_id, "permanent": permanent, "exit": code, **extra, "result": o},
                f"{run_id}: {outcome_line(o)}" if o else None, code)
 
@@ -251,13 +279,17 @@ def cmd_show(a):
         d["pushes"] = [{**dict(x), "url": push_url(x["kind"], x["target"])} for x in
                        st.all("SELECT kind, target, version, created, message FROM pushes WHERE run_id=? ORDER BY created, id",
                               (r["id"],))]
-        from kx.remote.execute import info as remote_info
-        d["remote"] = remote_info(st, r["id"])
+        from kx.remote import execute, jobs
+        info = execute.info(st, r["id"])
+        d["job"] = jobs.describe(st, r, info)
+        d["remote"] = {k: v for k, v in info.items() if k not in ("ssh", "ssh_opts", "oauth")} if info else None
     lines = [bold(f"{d['run']}  {d['status']}  {d['kind']}") + dim(f"  by {d['author']} · {ago(d['created'])} ago"
                                                                     + (f" · {d['task']}" if d["task"] else "")),
              f"  {d['hypothesis'] or ''}"]
     cmd = " ".join(map(shlex.quote, d["command"])) if isinstance(d["command"], list) else d["command"]
     lines.append(dim(f"  {d['permanent']}"))
+    if job := d.get("job"):
+        lines.append(dim(f"  job {job['state']} on {job['host']} · {job['next']}"))
     recipe = (d["env"] or {}).get("replay", {})
     if d["parent"] and recipe.get("source"):
         action = "promoted" if recipe.get("action") == "promote" else "rerun"
@@ -594,6 +626,7 @@ def register(cmd, group, action):
     s.add_argument("--gpus", type=int, help="GPUs it uses: charged as gpu_hours (wall time × N)")
     s.add_argument("--timeout", type=float, help="seconds")
     s.add_argument("--on", metavar="HOST", help="run it on another machine (kx remote list)")
+    s.add_argument("--publish", action="store_true", help="with --on --detach, push all pending ledger metadata after launch")
     s.add_argument("--detach", action="store_true", help="return once it started; it goes on in the background "
                    "(kx wait R; with --on: kx remote follow / sync)")
     s.add_argument("--detached-to", help=argparse.SUPPRESS)

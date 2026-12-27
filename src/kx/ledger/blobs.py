@@ -449,6 +449,8 @@ def fetch(st, ref, paths=(), *, records=False, single=False):
     paths = [relative(str(p)) for p in paths]
     run_id = None if owner == "data" else st.resolve(name)
     host = execute.info(st, run_id) if run_id is not None and not records else None
+    if host and (not host.get("path") or not execute.ours(st, st.get_run(run_id), host)):
+        host = None  # old folder shares could copy another machine's connection file
     manifests = [r for r in _manifests(st, owner=owner) if not records or r["role"] == "record"]
     if not paths and not manifests and host:
         return execute.fetch(st, run_id, host)

@@ -142,6 +142,41 @@ def cmd_sync(a):
                                 + (f" · {x['error']}" if x.get("error") else "") for x in items))
 
 
+def cmd_jobs(a):
+    from kx.remote import jobs
+    with S() as st:
+        rows = jobs.listing(st, active=a.active, host=a.on, limit=a.limit)
+    if not rows:
+        return Out([], "no matching remote jobs")
+    values = []
+    for r in rows:
+        pct = (r.get("progress") or {}).get("percent")
+        cost = r.get("cost_usd")
+        values.append([r["run"], r["host"], r["state"], f"{pct:.0f}%" if pct is not None else "",
+                       ago(r["synced"]) if r["synced"] else "-", f"${cost:.4f}" if cost else "", r["next"]])
+    return Out(rows, table(values, ["job", "host", "state", "progress", "last sync", "cost", "next"]))
+
+
+def cmd_logs(a):
+    from kx.remote import jobs
+    with S() as st:
+        result = jobs.logs(st, a.run, a.lines, a.stream)
+    parts = []
+    for key, stream in result["streams"].items():
+        if a.stream == "both":
+            parts.append(dim(key + (" (tail)" if stream["truncated"] else "")))
+        parts.extend(stream["lines"])
+    return Out(result, "\n".join(parts))
+
+
+def cmd_attach(a):
+    from kx.remote import execute, jobs
+    with S() as st:
+        rid = jobs.attach(st, a.run, a.on)
+        job = jobs.describe(st, st.get_run(rid), execute.info(st, rid))
+    return Out(job, f"{rid} attached to {a.on}\n  {job['next']}")
+
+
 def cmd_follow(a):
     from kx.remote import execute
     with S() as st:
@@ -185,7 +220,18 @@ def cmd_kill(a):
 
 
 def register(cmd, group, action):
+    s = cmd("jobs", cmd_jobs, "remote jobs across machines, from the local ledger")
+    s.add_argument("--on", metavar="HOST", help="filter by executor")
+    s.add_argument("--active", action="store_true", help="only jobs awaiting a result")
+    s.add_argument("-n", "--limit", type=int, default=30)
+    s = cmd("logs", cmd_logs, "read the latest local stdout and stderr of a run")
+    s.add_argument("run")
+    s.add_argument("-n", "--lines", type=int, default=50, help="lines per stream, up to 1 MiB")
+    s.add_argument("--stream", choices=("both", "stdout", "stderr"), default="both")
     g = group("remote", "runs on other machines (start one with kx exec --on HOST)")
+    s = action(g, "attach", cmd_attach, "connect this clone to a verified job on an SSH executor")
+    s.add_argument("run")
+    s.add_argument("--on", metavar="HOST", required=True, help="local configuration for the original executor")
     action(g, "list", cmd_list, "configured hosts and the remote runs in progress")
     s = action(g, "add", cmd_add, "add a machine on your Tailscale network (or --ssh USER@HOST), check it, set it up")
     s.add_argument("name", help="its Tailscale name (a unique prefix will do); the host's name in kx")

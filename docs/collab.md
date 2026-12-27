@@ -108,6 +108,31 @@ for an executor with `--needs derived/features` or `--needs laptop/r42:ckpt/best
 the named model's digest. Remote jobs use `kx.data_dir()` or `kx.output` for the staged files. Credentials stay on the
 workspace. `kx gc` does not delete shared objects.
 
+## Job handoff
+
+An SSH job started with kx 3.4 or newer gets a receipt in the run record and a matching file on the
+executor. The permanent run name works even when both machines have an `r42`. Use the full name printed by
+`kx jobs` when two writers have the same nickname.
+
+1. Launch with `kx exec --on gpu --detach --publish -- ...`. The same options work for
+   `kx rerun R --yes` and `kx promote R --yes`. You can also publish later with `kx push --no-files`.
+   Push your code branch separately if another machine will need it for a rerun.
+2. On another machine, run `kx pull` and `kx jobs --active`. An **elsewhere** job has no local connection.
+   Run `kx remote attach R --on HOST` with a trusted SSH host configured here. The alias may differ, but
+   it must point at the same executor and job directory. kx checks the original ID, project and receipt.
+3. Use `kx remote sync R` for one update, or `kx remote follow R` to wait. Ctrl-C leaves the job running.
+   `kx logs R --stream stderr -n 50` reads only the local copy. A stale or unreachable job may still be
+   working. Retry the sync before deciding to launch a replacement. If the original launch was uncertain,
+   do this on the first machine before retrying.
+4. Once collected, run `kx push` to share results. The launch rate determines the charge. Two machines
+   collecting the same completed execution record its cost and notes once. Only the launching clone applies
+   automatic host cleanup for `storage.keep: here`. Use `kx remote sync R` there to finish cleanup.
+
+The receipt holds the host nickname, project and run identity, code and data versions, start time, rate
+and timeout. Connection details stay in the local host configuration and ignored run directory. Anyone
+with the receipt **and** access to that SSH account can collect or stop the job. Restrict both accordingly.
+Colab sessions and jobs launched before 3.4 can only be collected by their original controller.
+
 ## Moving a run between machines
 
 Suppose a probe on the laptop used another run's model and a directory of derived features.

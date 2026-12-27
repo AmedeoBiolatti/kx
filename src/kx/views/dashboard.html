@@ -1225,6 +1225,35 @@ function numberGrid(obj) {
   return h("div", { class: "kvgrid" }, Object.entries(obj).map(([k, v]) => h("div", {}, h("span", { class: "k", title: k }, k),
     h("span", { class: "v", title: typeof v === "number" ? String(v) : null }, typeof v === "number" ? fmt(v) : cellText(v)))));
 }
+function jobBox(r, sheet) {
+  const j = r.job;
+  const warnings = ["elsewhere", "stale", "unreachable"];
+  const status = badge(j.state.replaceAll("_", " "), warnings.includes(j.state) ? "warning" : RUN_KIND[j.status]);
+  const meta = [j.synced ? "Synced " + ago(j.synced) + " ago" : "No local sync",
+    j.exit != null ? "exit " + j.exit : "", j.cost_usd ? "$" + j.cost_usd.toFixed(4) : ""];
+  const host = h("div", { class: "replay-head" }, h("strong", {}, "Job on " + j.host), status,
+    h("span", { class: "dim" }, meta.filter(Boolean).join(" · ")));
+  const panel = h("div", { "aria-live": "polite" });
+  function showLogs(streams) {
+    panel.replaceChildren(...Object.entries(streams).flatMap(([name, v]) => [
+      h("h3", {}, name + (v.truncated ? " · last lines" : "")),
+      h("pre", { style: "max-height:14rem;overflow:auto" }, v.lines.join("\n") || "(empty)")]));
+  }
+  if (sheet.logs) showLogs(sheet.logs);
+  const btn = h("button", { class: "btn", onclick: async () => {
+    btn.disabled = true;
+    try {
+      const { streams } = await api("logs?run=" + encodeURIComponent(j.permanent));
+      sheet.logs = streams;
+      showLogs(streams);
+    } catch (e) { panel.replaceChildren(errBox(e)); }
+    finally { btn.disabled = false; btn.textContent = "Refresh local logs"; }
+  } }, sheet.logs ? "Refresh local logs" : "View local logs");
+  const action = j.can_attach || r.status === "running" ? h("div", { class: "command-line" },
+    h("span", { class: "cmd wrap" }, j.next), copyBtn(j.next, "Copy")) : null;
+  return h("div", { class: "card replay" }, host, action, j.state === "unreachable" ? h("p", { class: "wrap" }, j.error) : null,
+    h("div", { class: "command-line" }, btn, j.attached && r.status === "running" ? copyBtn("kx remote follow " + j.permanent, "Copy follow") : null), panel);
+}
 function replayBox(r) {
   const ref = r.permanent || r.run, recipe = r.env?.replay;
   const meta = recipe && Array.isArray(recipe.inputs) ? [recipe.data, plural(recipe.inputs.length, "input"), r.seed != null ? "seed " + r.seed : null].filter(Boolean).join(" · ") : "Legacy run";
@@ -1269,7 +1298,7 @@ async function showRun(ref, push = true) {
     sheet.permanent = r.permanent;
     seenRuns.delete(key); seenRuns.set(key, r);
     if (seenRuns.size > 6) seenRuns.delete(seenRuns.keys().next().value);
-    const host = r.remote && r.remote.host;
+    const host = r.job?.host || r.remote?.host;
     const hyp = h("div", { class: "sec wrap clamp", title: "Click to show all" }, r.hypothesis || "");
     hyp.addEventListener("click", () => hyp.classList.toggle("clamp"));
     const others = state.compare.filter(x => x !== r.run).length;
@@ -1282,6 +1311,7 @@ async function showRun(ref, push = true) {
     const cur = curvesSection(r);
     const stats = runStats(r, cur.counters, cur.all);
     if (stats) out.push(stats);
+    if (r.job) out.push(jobBox(r, sheet));
     if (r.error) out.push(h("h2", {}, "Error"), h("pre", { class: "error-box" }, r.error.slice(-3000)));
     if (r.scores && r.scores.length) out.push(h("h2", {}, "Scores"), table([["protocol"], ["score", "num"], ["n", "num"]], r.scores.map(x => [h("span", { class: "id" }, x.protocol), score(x.value, x.se), x.n ?? ""])));
     if (cur.node) out.push(cur.node);
@@ -2057,7 +2087,7 @@ function runningPanel({ runs, workers }) {
     runs.map(r => h("button", { class: "work-line", onclick: () => showRun(r.run) },
       h("span", { class: "run-desc" }, h("span", { class: "id" }, r.run), h("span", { class: "work-title" }, r.hypothesis || "Experiment")),
       h("span", { class: "work-meta" },
-        [r.host, r.phase, dur(r.elapsed_s) + " elapsed", r.eta_s != null ? "ETA " + dur(r.eta_s) : null].filter(Boolean).join(" · "),
+        [r.host, r.job && r.job.state !== "running" ? r.job.state : null, r.phase, dur(r.elapsed_s) + " elapsed", r.eta_s != null ? "ETA " + dur(r.eta_s) : null].filter(Boolean).join(" · "),
         r.percent != null ? h("strong", {}, `${r.percent.toFixed(0)}%`) : null),
       r.percent != null ? meter(r.percent, "var(--series-1)") : null)),
     workers.map(w => h("div", { class: "work-line" }, h("div", { class: "run-desc" },

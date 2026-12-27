@@ -30,6 +30,8 @@ SYNCING = threading.Lock()  # one kx sync at a time; it runs apart from LOCK, so
 
 ROUTES = {  # path -> kx argv builder from the query string
     "status": lambda q: ["status"],
+    "jobs": lambda q: ["jobs", "-n", q.get("n", "30")],
+    "logs": lambda q: ["logs", need(q, "run"), "-n", "40"],
     "runs": lambda q: ["runs", "-n", q.get("n", "200")] + (["--task", q["task"]] if q.get("task") else [])
     + (["--tag", q["tag"]] if q.get("tag") else []) + (["--curves"] if q.get("curves") else [])
     + (["--config"] if q.get("config") else []),
