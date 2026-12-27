@@ -182,7 +182,8 @@ def cmd_runs(a):
                 d["curves"] = curve_names(st.run_dir(r["id"]))
             if a.config:
                 d.update(config=loads(r["config"]), metrics=loads(r["metrics"]), seed=r["seed"], group=r["grp"], n=r["n"],
-                         git_sha=r["git_sha"], command=loads(r["command"]) if (r["command"] or "").startswith("[") else r["command"])
+                         git_sha=r["git_sha"], git_dirty=bool(r["git_dirty"]), patch=r["patch"],
+                         command=loads(r["command"]) if (r["command"] or "").startswith("[") else r["command"])
             if reader:
                 d["cols"] = reader.row(r)
                 data.append(d)

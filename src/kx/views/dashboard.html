@@ -1081,9 +1081,13 @@ function meanBand(lines, n = 240) {  // runs alike but for the seed: their mean 
   return { mean, band };
 }
 function seedKey(r) {  // runs alike but for the seed: the same kind, code, command and config, leaving out the seed
+  if (!r.git_sha || (r.git_dirty && !r.patch)) return "run " + r.run;
   const c = flatten(r.config || {}), keys = Object.keys(c).filter(k => !/(^|[._-])seeds?$/i.test(k)).sort();
-  const cmd = (Array.isArray(r.command) ? r.command.join(" ") : r.command || "").replace(/--?seeds?(=|\s+)\S+/gi, "");
-  return keys.length || cmd ? JSON.stringify([r.kind || null, r.git_sha || null, cmd, keys.map(k => [k, c[k]])]) : `run ${r.run}`;
+  // Keep argument boundaries. A seed flag inside a quoted script is part of the script.
+  const cmd = Array.isArray(r.command) ? r.command.filter((arg, i, args) =>
+    !/^--?seeds?=.+$/i.test(arg) && !/^--?seeds?$/i.test(arg) && !/^--?seeds?$/i.test(args[i - 1]))
+    : (r.command || "").replace(/(^|\s)--?seeds?(=|\s+)\S+/gi, "");
+  return keys.length || cmd.length ? JSON.stringify([r.kind, r.git_sha, r.patch || null, cmd, keys.map(k => [k, c[k]])]) : "run " + r.run;
 }
 
 function curveCard(name, c, t0, prefs, rerender, height, an, x, run) {
@@ -1243,7 +1247,7 @@ async function showRun(ref, push = true) {
     if (cur.node) out.push(cur.node);
     const cmd = Array.isArray(r.command) ? r.command.join(" ") : r.command;
     const details = kv([["git", (r.git_sha || "–").slice(0, 10) + (r.git_dirty ? " (dirty)" : "") + (r.git_branch ? ` on ${r.git_branch}` : "")], ["command", cmd ? h("span", { class: "cmd" }, cmd) : null],
-      ["host", host], ["parent", r.parent ? rid(r.parent) : null], ["children", (r.children || []).join(", ") || null], ["tags", (r.tags || []).join(", ") || null], ["dir", h("span", { class: "cmd" }, r.dir)]]);
+      ["patch", r.patch], ["host", host], ["parent", r.parent ? rid(r.parent) : null], ["children", (r.children || []).join(", ") || null], ["tags", (r.tags || []).join(", ") || null], ["dir", h("span", { class: "cmd" }, r.dir)]]);
     if (cur.node) {
       const d = h("details", { class: "run-details", open: runDetailsOpen ? true : null }, h("summary", {}, "Command, git and paths"), details);
       d.addEventListener("toggle", () => { runDetailsOpen = d.open; });
@@ -1484,7 +1488,7 @@ function compareSections(runs, verdicts, refId) {
 
   // config and how each run was made: what differs from the baseline is marked
   const attrs = [["git", r => r.git_sha ? r.git_sha.slice(0, 10) + (r.git_dirty ? " (dirty)" : "") : null], ["branch", r => r.git_branch], ["command", r => Array.isArray(r.command) ? r.command.join(" ") : r.command],
-    ["origin", originOf], ["host", r => r.remote && r.remote.host], ["by", r => r.author], ["task", r => r.task ? r.task : null], ["tags", r => (r.tags || []).join(", ") || null]];
+    ["patch", r => r.patch], ["origin", originOf], ["host", r => r.remote && r.remote.host], ["by", r => r.author], ["task", r => r.task ? r.task : null], ["tags", r => (r.tags || []).join(", ") || null]];
   const flat = runs.map(r => flatten(r.config));
   const cfgKeys = [...new Set(flat.flatMap(Object.keys))].sort();
   const lines = [...attrs.map(([k, f]) => ({ k, dim: true, vals: runs.map(f) })), ...cfgKeys.map(k => ({ k, vals: flat.map(c => c[k]) }))];
