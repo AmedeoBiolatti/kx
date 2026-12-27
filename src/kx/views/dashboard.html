@@ -317,16 +317,17 @@ main.wide { max-width: none; }
 .ws-add:disabled { opacity: .4; cursor: default; }
 .ws-body { min-width: 0; flex: 1; }
 .ws-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ws-id { font: 600 12.5px var(--mono); background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); }
+.ws-id { max-width: 100%; overflow-wrap: anywhere; text-align: left; font: 600 12.5px var(--mono); background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); }
 .ws-id:hover { color: var(--accent-ink); text-decoration: underline; }
 .ws-score { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .ws-meta { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
 .ws-hyp { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ws-acts { display: flex; gap: 2px; align-items: center; flex: none; }
-.ws-mk { font-size: 11px; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 0 5px; cursor: pointer; visibility: hidden; }
-.ws-run:hover .ws-mk, .ws-mk:focus-visible { visibility: visible; }
-.ws-mk:hover { color: var(--accent-ink); border-color: var(--border); }
-.ws-foot { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--grid); font-size: 12px; }
+.ws-acts { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 4px; }
+.ws-acts:empty { display: none; }
+.ws-mk { font-size: 12px; color: var(--accent-ink); background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.ws-mk:hover, .ws-mk:focus-visible { text-decoration: underline; }
+.ws-empty { padding: 10px 12px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.ws-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--grid); font-size: 12px; }
 .ws-foot input { min-width: 0; width: 130px; font-size: 12px; }
 .ws-main { min-width: 0; }
 .ws-main > .curves-bar:first-child, .ws-main h2:first-child { margin-top: 0; }
@@ -1536,11 +1537,13 @@ function wsRow(r, { on, i = 0, n = 0, sim, full }) {
         on && !i && n > 1 ? h("span", { class: "chip", title: "the others' scores and config are compared with it" }, "baseline") : null,
         r.score ? h("span", { class: "ws-score", title: "score under the reference protocol" }, fmt(r.score.value)) : null),
       h("div", { class: "ws-meta" }, agoEl(r.created), [t != null ? `${r.status === "running" ? "running for" : "ran"} ${dur(t)}` : null, r.host ? `@${r.host}` : originOf(r), r.task ? r.task : null, sim].filter(Boolean).map(x => " · " + x).join("")),
-      r.hypothesis ? h("div", { class: "ws-hyp", title: r.hypothesis }, r.hypothesis) : null),
-    on ? h("div", { class: "ws-acts" }, seedsOf(r).length && !full ? h("button", { class: "ws-mk", title: "Show the runs with the same kind, code and config as this one (the seed aside): its repeats",
-        onclick: stop(() => { setSelection([...state.compare, ...seedsOf(r)]); cmpChanged(); }) }, `+${seedsOf(r).length} repeats`) : null,
-      i ? h("button", { class: "ws-mk", title: "Compare the others' scores and config with this run", onclick: stop(() => { setSelection([r.run, ...state.compare.filter(x => x !== r.run)]); cmpChanged(); }) }, "make baseline") : null,
-      h("button", { class: "icon-btn mini", title: "Remove from the charts", "aria-label": `Remove ${r.run}`, onclick: stop(toggle) }, "✕")) : null);
+      r.hypothesis ? h("div", { class: "ws-hyp", title: r.hypothesis }, r.hypothesis) : null,
+      on ? h("div", { class: "ws-acts" },
+        i ? h("button", { class: "ws-mk", "aria-label": `Make ${r.run} the baseline`,
+          onclick: stop(() => { setSelection([r.run, ...state.compare.filter(x => x !== r.run)]); cmpChanged(); }) }, "Make baseline") : null,
+        seedsOf(r).length && !full ? h("button", { class: "ws-mk", title: "Add runs with the same kind, code and config except for the seed",
+          onclick: stop(() => { setSelection([...state.compare, ...seedsOf(r)]); cmpChanged(); }) }, `+${seedsOf(r).length} repeats`) : null) : null),
+    on ? h("button", { class: "icon-btn mini", title: "Remove from the charts", "aria-label": `Remove ${r.run}`, onclick: stop(toggle) }, "✕") : null);
 }
 
 async function resolveSelection(picked) {
@@ -1591,10 +1594,19 @@ async function renderTraining() {
     h("button", { "aria-pressed": get() === v ? "true" : "false", title: title || null, onclick: () => { set(v); load(); } }, text)));
   const listBox = h("div", { class: "ws-list", role: "list" }, rest.map(r => wsRow(r, { sim: simText(r), full })));
   const restCount = h("span", { class: "dim" });
+  const emptyList = h("div", { class: "ws-empty", role: "status" });
   const filter = () => {
     let n = 0;
     for (const el of listBox.children) { const hit = wordsMatch(el.dataset.text, ws.query); el.hidden = !hit; n += hit; }
     restCount.textContent = n === rest.length ? `${rest.length}` : `${n} of ${rest.length}`;
+    emptyList.hidden = n > 0;
+    if (n) return;
+    if (!list.length) emptyList.textContent = "No runs yet.";
+    else if (!pool.length && curvesOnly && list.some(r => !state.compare.includes(r.run))) {
+      emptyList.replaceChildren("All runs with local curves are on the charts. ",
+        textButton("Show all runs", () => { ws.curvesOnly = false; ws.status = "all"; ws.query = ""; load(); }));
+    } else if (!pool.length) emptyList.textContent = "All loaded runs are on the charts.";
+    else emptyList.replaceChildren("No other runs match. ", textButton("Clear filters", () => { ws.status = "all"; ws.query = ""; load(); }));
   };
   const search = h("input", { type: "search", value: ws.query, "data-keep": "ws-q", placeholder: "Find a run, machine or curve", "aria-label": "Filter runs by ID, machine, hypothesis or curve",
     oninput: e => { ws.query = e.target.value; filter(); } });
@@ -1602,16 +1614,16 @@ async function renderTraining() {
     onkeydown: e => { const v = e.target.value.trim(); if (e.key === "Enter" && v && !full && !state.compare.includes(runRef(v))) { setSelection([...state.compare, runRef(v)]); cmpChanged(); } } });
   const side = h("aside", { class: "card flush ws-side", "data-scroll": "ws-side" },
     h("div", { class: "ws-head" }, search,
-      h("div", { class: "ws-filters" },
+      pool.length ? h("div", { class: "ws-filters" },
         seg(() => ws.status, v => { ws.status = v; }, [["all", `All ${counts.all}`], ...["running", "done", "failed"].filter(k => counts[k] || ws.status === k).map(k => [k, `${k[0].toUpperCase() + k.slice(1)} ${counts[k]}`])], "Status"),
-        names.size ? seg(() => ws.sort, v => { ws.sort = v; }, [["new", "Newest"], ["similar", "Similar", "runs that log the most of the shown runs' curves first"]], "Order") : null),
+        names.size ? seg(() => ws.sort, v => { ws.sort = v; }, [["new", "Newest"], ["similar", "Similar", "runs that log the most of the shown runs' curves first"]], "Order") : null) : null,
       latest ? h("label", { class: "dim ws-check" }, h("input", { type: "checkbox", checked: curvesOnly, onchange: e => { ws.curvesOnly = e.target.checked; load(); } }), " Only runs with local curves")
         : list.length ? h("div", { class: "dim ws-check" }, "No local curves. ", textButton("Check shared files →", () => showSharing("missing"))) : null),
     h("div", { class: "ws-group" }, "On the charts", h("span", { class: "dim" }, `${runs.length}/${CMP_MAX}`)),
     runs.length ? h("div", { role: "list" }, runs.map((r, i) => wsRow(info(r), { on: true, i, n: runs.length })))
       : h("div", { class: "empty", style: "padding:10px 12px" }, "Select a run below."),
-    h("div", { class: "ws-group" }, "Runs", restCount),
-    listBox,
+    h("div", { class: "ws-group" }, "Other runs", restCount),
+    listBox, emptyList,
     h("div", { class: "ws-foot dim" }, `The ${list.length} newest runs.`, list.length >= cmp.n ? h("button", { class: "btn", style: "font-size:12px", onclick: () => { cmp.n += LIST_PAGE; cmp.list = null; load(); } }, `${LIST_PAGE} older`) : null, addBox));
   filter();
   const body = runs.length ? compareSections(runs, verdicts, refId)
