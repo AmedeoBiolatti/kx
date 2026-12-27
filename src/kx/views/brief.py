@@ -30,11 +30,21 @@ def mark(store: Store, who: str | None = None) -> str:
     return ts
 
 
-def changes(store: Store, since: str) -> dict:
-    """What the ledger recorded since `since`."""
+def changes(store: Store, since: str, *, arrivals: bool = True) -> dict:
+    """The personal brief includes late arrivals. An explicit time window uses original event times."""
+    def stamp(event, alias=None):
+        table, col = event.split(".")
+        src = alias or table
+        ts = f"{src}.{col}"
+        if not arrivals:
+            return ts
+        # If a local edit replaced the imported timestamp, it is a local event again.
+        return (f"coalesce((SELECT arrived FROM kx_arrivals a WHERE a.event='{event}' "
+                f"AND a.uid={src}.uid AND a.stamp={ts}), {ts})")
+
     ref = reference(store)
     ended = [dict(r) for r in store.all("SELECT id, status, hypothesis, author, task, error FROM runs "
-                                        "WHERE finished >= ? ORDER BY n, id", (since,))]
+                                        f"WHERE {stamp('runs.finished')} >= ? ORDER BY n, id", (since,))]
     out = {"runs": {"done": sum(r["status"] == "done" for r in ended), "failed": [
         {"run": r["id"], "hypothesis": r["hypothesis"], "error": trunc((r["error"] or "").strip().splitlines()[-1]
                                                                             if r["error"] else "", 160)}
@@ -49,36 +59,45 @@ def changes(store: Store, since: str) -> dict:
             before = next((r for r in board if r["id"] not in new), None)
             out["best"] = {"run": board[0]["id"], "value": board[0]["value"], "se": board[0]["se"],
                            "was": {"run": before["id"], "value": before["value"]} if before else None}
-    out["tasks"] = [{"id": t["id"], "title": t["title"], "status": t["status"], "result": t["result"],
+    out["tasks"] = [{"id": t['id'], "title": t["title"], "status": t["status"], "result": t["result"],
                      "outcome": t["outcome"], "owner": t["owner"]}
-                    for t in store.all("SELECT * FROM tasks WHERE status IN ('done','dropped') AND updated >= ? "
-                                       "ORDER BY updated", (since,))]
-    out["tasks_added"] = [{"id": t["id"], "title": t["title"], "by": t["created_by"]}
-                          for t in store.all("SELECT * FROM tasks WHERE created >= ? ORDER BY n, id", (since,))]
-    out["findings"] = [{"id": f["id"], "text": f["text"], "author": f["author"]}
-                       for f in store.all("SELECT * FROM findings WHERE ts >= ? ORDER BY n, id", (since,))]
-    out["findings_reviewed"] = [{"id": f["id"], "status": f["status"], "note": f["review_note"]}
-                                for f in store.all("SELECT * FROM findings WHERE reviewed >= ? AND ts < ? "
+                    for t in store.all("SELECT * FROM tasks WHERE status IN ('done','dropped') "
+                                       f"AND {stamp('tasks.updated')} >= ? ORDER BY updated", (since,))]
+    out["tasks_added"] = [{"id": t['id'], "title": t["title"], "by": t["created_by"]}
+                          for t in store.all(f"SELECT * FROM tasks WHERE {stamp('tasks.created')} >= ? ORDER BY n, id", (since,))]
+    found = stamp("findings.ts")
+    out["findings"] = [{"id": f['id'], "text": f["text"], "author": f["author"]}
+                       for f in store.all(f"SELECT * FROM findings WHERE {found} >= ? ORDER BY n, id", (since,))]
+    out["findings_reviewed"] = [{"id": f['id'], "status": f["status"], "note": f["review_note"]}
+                                for f in store.all(f"SELECT * FROM findings WHERE {stamp('findings.reviewed')} >= ? AND {found} < ? "
                                                    "AND status IN ('withdrawn','superseded') ORDER BY n, id", (since, since))]
-    first = "(SELECT MIN(ts) FROM submission_scores x WHERE x.submission_id=s.id)"  # when Kaggle first scored it
-    out["submissions"] = [{"id": s["id"], "run": s["run_id"], "status": s["status"],
+    sent = stamp("submissions.created", "s")
+    first = f"(SELECT MIN({stamp('submission_scores.ts', 'x')}) FROM submission_scores x WHERE x.submission_id=s.id)"
+    out["submissions"] = [{"id": s['id'], "run": s["run_id"], "status": s["status"],
                            "public": s["public"] if (s["scored"] or "") >= since else None,
-                           "sent": (s["created"] or "") >= since, "error": s["error"]}
-                          for s in store.all(f"SELECT s.*, {first} scored FROM submissions s WHERE s.created >= ? "
+                           "sent": s["sent"] >= since, "error": s["error"]}
+                          for s in store.all(f"SELECT s.*, {sent} sent, {first} scored FROM submissions s WHERE {sent} >= ? "
                                              f"OR {first} >= ? ORDER BY s.n, s.id", (since, since))]
     out["workers"] = [{"worker": w["agent"], "task": w["task"], "code": w["code"], "stop": w["stop"],
                        "tokens": (w["tokens_in"] or 0) + (w["tokens_out"] or 0)}
                       for w in store.all("SELECT * FROM workers WHERE finished >= ? ORDER BY finished", (since,))]
     out["used"] = {r["metric"]: r["total"] for r in store.all(
-        "SELECT metric, SUM(amount) total FROM usage WHERE ts >= ? GROUP BY metric", (since,))}
+        f"SELECT metric, SUM(amount) total FROM usage WHERE {stamp('usage.ts')} >= ? GROUP BY metric", (since,))}
     return out
 
 
-def brief(store: Store, since: str | None = None) -> dict:
+def brief(store: Store, since: str | None = None, *, mark_seen: bool = False) -> dict:
     from kx.views.status import needs_you
-    since = since or last_seen(store)
-    return {"competition": store.comp.slug, "since": since, "person": author(), "changes": changes(store, since),
-            "needs_you": needs_you(store)}
+    from contextlib import nullcontext
+    # Never acknowledge arrivals committed between reading the changes and advancing the cursor.
+    with store.transaction() if mark_seen else nullcontext():
+        start = since or last_seen(store)
+        result = {"competition": store.comp.slug, "since": start, "person": author(),
+                  "changes": changes(store, start, arrivals=since is None)}
+        if mark_seen:
+            result["marked"] = mark(store)
+    result["needs_you"] = needs_you(store)
+    return result
 
 
 def empty(c: dict) -> bool:

@@ -17,27 +17,28 @@ from kx.ledger import config
 from kx.ledger.config import KxError
 from kx.views.text import bold, dim, kv
 
-GATED = (("submit",), ("kernel", "push"), ("dataset", "push"), ("gc",))  # they preview without --yes themselves
-
-
 def cmd_approve(a):
     from kx.cli.main import call
     actors.not_worker("approving what a task waits on", fix="workers leave the command to their person: kx task wait")
     with S() as st:
+        from kx.ledger.reconcile import conflicted_tasks
         t = tasks.get(st, a.id)
-        argv = decide.command(t["waiting_on"]) if t["status"] == "waiting" else None
-        if argv is None:
+        if t["uid"] in conflicted_tasks(st):
+            raise KxError(f"{t['id']} has a history conflict", fix="kx history conflicts")
+        request = decide.command(t["waiting_on"]) if t["status"] == "waiting" else None
+        if request is None:
             on = t["waiting_on"]
             raise KxError(f"{t['id']} waits on no command kx approve runs"
                           + (f" (it waits on: {on})" if t["status"] == "waiting" else f" (it is {t['status']})"),
                           fix=f'kx answer {t["id"]} "..."' if t["status"] == "waiting" else f"kx task show {t['id']}")
-    words, tid, asked = decide.verb(argv), t["id"], t["waiting_on"]
+    argv, tid, asked = request.preview, t["id"], t["waiting_on"]
+    gated = hasattr(request.args, "yes")
     yes = f"kx approve {tid} --yes"
     # where the worker ran it: its worktree (a dataset's PATH, the task its branch names), else here
     where = Path(t["worktree"]) if t["worktree"] and Path(t["worktree"]).is_dir() else None
     here = contextlib.chdir(where) if where else contextlib.nullcontext()
     if not a.yes:  # what it would do: the command's own preview
-        if words not in GATED:
+        if not gated:
             raise KxError(f"not run (preview): kx {shlex.join(argv)}", code=3, fix=yes,
                           data={"preview": {"task": tid, "command": f"kx {shlex.join(argv)}"}, "command": yes})
         try:
@@ -49,11 +50,13 @@ def cmd_approve(a):
             raise
         return Out(out.data, ((out.text or "").rsplit("\n  delete them:", 1)[0]) + f"\n  approve: {yes}", 3)
     with here:
-        out = call(argv + (["--yes"] if words in GATED else []))
+        if gated:
+            argv.insert(len(request.words), "--yes")
+        out = call(argv)
     with S() as st:
         if tasks.get(st, tid)["waiting_on"] == asked:  # the command did not settle it itself (gc, task merge)
             decide.mark(st, tid, f"ran `{asked}`, which this task waited on",
-                        f"{decide.ANSWERED} {actors.current().name} ran kx {shlex.join(argv[:len(words) + 1])}")
+                        f"{decide.ANSWERED} {actors.current().name} ran kx {shlex.join(argv)}")
         t = tasks.get(st, tid)
         resumed = _resume(st, t) if a.resume else None
     text = (out.text if out and out.text else f"ran kx {shlex.join(argv)}") + "\n" + _after(t, resumed)
@@ -93,8 +96,7 @@ def cmd_brief(a):
             return None
         try:
             with S() as st:
-                b = brief.brief(st)
-                brief.mark(st)
+                b = brief.brief(st, mark_seen=True)
         except Exception:  # noqa: BLE001 - a hook never stops a session
             return None
         return Out(b, brief.hook_text(b))
@@ -103,10 +105,9 @@ def cmd_brief(a):
         if a.hours is not None:
             from datetime import datetime, timedelta, timezone
             since = (datetime.now(timezone.utc) - timedelta(hours=a.hours)).isoformat(timespec="seconds")
-        b = brief.brief(st, since)
         if a.mark:
             actors.not_worker("marking what the person has seen")
-            b["marked"] = brief.mark(st)
+        b = brief.brief(st, since, mark_seen=a.mark)
     return Out(b, brief.render(b))
 
 
@@ -146,9 +147,7 @@ def cmd_home(a):
     config.find_root()  # outside a competition: kx says so, with how to start one
     interactive = (sys.stdin.isatty() and sys.stdout.isatty() and not a.json and not os.environ.get("KX_AGENT"))
     with S() as st:
-        b = brief.brief(st)
-        if interactive:
-            brief.mark(st)
+        b = brief.brief(st, mark_seen=interactive)
     if not interactive:
         return Out(b, brief.render(b))
     print(brief.render(b, needs=False))

@@ -18,6 +18,7 @@ def cmd_submit(a):
         res = submit.submit(st, actors.current(), a.run, a.message, why=a.why, expect=a.expect, yes=a.yes, argv=argv(),
                             file=a.file, kernel_version=a.kernel_version, early=a.early, task=task_here(st))
         sid, run_id = res["submission"], st.resolve(res["run"])
+        res["permanent"] = st.portable("submissions", sid)
         res["settled"] = decide.settle(st, ("submit",), run_id, f"{sid} sent", then=f"submission:{sid}")
         if res["settled"]:  # the submission is for the task that asked for it
             st.update("submissions", {"task": res["settled"][0]}, id=sid, task=None)
@@ -37,7 +38,7 @@ def _ladder_lines(lad: dict) -> list[str]:
 
 
 def cmd_subs(a):
-    from kx.kaggle import ladder, submit
+    from kx.kaggle import submit
     if a.submission:
         return _one_sub(a.submission)
     with S() as st:
@@ -64,6 +65,7 @@ def _one_sub(ref) -> Out:
     from kx.kaggle import ladder, submit
     with S() as st:
         s = submit.find(st, ref)
+        s["permanent"] = st.portable("submissions", s["id"])
         summ = ladder.summary(st, s["id"], ladder.our_name(st))
         hist = ladder.history(st, s["id"])
     lines = [f"{s['id']} {s['status']}: {s['run_id'] if s['run_id'] else 'external'}, public {num(s['public'])}"
@@ -82,8 +84,12 @@ def cmd_sync(a):
     from kx.kaggle import submit
     from kx.ledger import sync
     with S() as st:
+        # Leave explicitly configured v3 shares working until the first Git exchange.
+        git = st.setting("history_tip")
+        if a.ledger and git:
+            raise KxError("this project shares history through Git", fix="kx pull or kx push")
         try:  # the other machines' history first: their submissions are not "external" then
-            led = sync.sync(st)
+            led = {"share": None} if git else sync.sync(st)
         except KxError as e:
             led = {"share": None, "error": str(e).splitlines()[0], "fix": e.fix}
             print(f"kx: ledger not synced: {led['error']}" + (f"\n  fix: {e.fix}" if e.fix else ""), file=sys.stderr)
@@ -101,7 +107,7 @@ def cmd_sync(a):
                 sync.sync(st, up_only=True)
             except KxError as e:
                 print(f"kx: ledger not synced: {str(e).splitlines()[0]}", file=sys.stderr)
-    text = sync.describe(led) + f"\n{r['remote']} submission(s) on Kaggle: {r['new']} new, {r['updated']} updated"
+    text = (sync.describe(led) + "\n" if led.get("share") else "") + f"{r['remote']} submission(s) on Kaggle: {r['new']} new, {r['updated']} updated"
     if lb:
         text += f"\nleaderboard: {lb['n_teams']} teams" + (f", we are #{lb['our_rank']} ({num(lb['our_score'])})" if lb["our_rank"] else "")
         medals = [f"{k} {num(lb[k])}" for k in ("gold", "silver", "bronze") if lb.get(k) is not None]
@@ -168,11 +174,10 @@ def register(cmd, group, action):
     s = cmd("subs", cmd_subs, "submissions with their results, today's slots (and the ladder); one: its games")
     s.add_argument("submission", nargs="?", help="S12: that submission and its games")
     s.add_argument("-n", type=int, default=15)
-    s = cmd("sync", cmd_sync, "the ledger with the other machines (share: in machine.yaml), then submission results "
-                              "(games, ratings) and a leaderboard snapshot from Kaggle")
+    s = cmd("sync", cmd_sync, "refresh Kaggle submission results, games, ratings and leaderboard")
     s.add_argument("--no-games", action="store_true")
     s.add_argument("--no-lb", action="store_true")
-    s.add_argument("--ledger", action="store_true", help="only the ledger, not Kaggle")
+    s.add_argument("--ledger", action="store_true", help="sync an existing v3 share before switching to Git")
     g = group("kernel", "code competitions: push a run's kernel, check its status")
     s = action(g, "push", cmd_kernel, "push the kernel as of the run's commit (preview; --yes sends)")
     s.add_argument("run")

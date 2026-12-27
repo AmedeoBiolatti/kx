@@ -42,7 +42,13 @@ def remote_host(store: Store, r) -> str | None:
 
 
 def needs_you(store: Store) -> list[dict]:
+    from kx.ledger.reconcile import conflicted_tasks
     out = []
+    count = store.one("SELECT count(*) FROM kx_conflicts")[0]
+    blocked = conflicted_tasks(store) if count else set()
+    if count:
+        out.append({"kind": "history_conflict", "ref": None, "age_s": None,
+                    "what": f"{count} conflicting edit(s) in shared history", "fix": "kx history conflicts"})
     for r, why in store.stale_runs():
         out.append({"kind": "dead_run", "ref": r["id"], "age_s": age_s(r["created"]),
                     "what": f"{r['id']} is marked running but {why}", "fix": "kx reap"})
@@ -59,6 +65,8 @@ def needs_you(store: Store) -> list[dict]:
                     "what": f"{s['id']} ({s['run_id'] if s['run_id'] else 'external'}) failed on Kaggle: "
                             f"{s['error'] or 'no reason given'}", "fix": "kx subs"})
     for t in tasks.listing(store):
+        if t["uid"] in blocked:
+            continue
         on = t["waiting_on"] or ""
         if t["status"] == "waiting" and (why := tasks.waiting_resolved(store, t)):
             who = decide.resumer(store, t["id"])
@@ -179,7 +187,8 @@ def submissions_summary(store: Store, n: int = 3) -> dict:
     return {"recent": subs, "slots": submit.slots(store), "lb": dict(lb) if lb else None, "synced": store.setting("synced")}
 
 
-def status(store: Store) -> dict:
+def status(store: Store, *, sharing=True) -> dict:
+    from kx.ledger import share
     comp = store.comp
     running = [_run_line(store, r) for r in store.all("SELECT * FROM runs WHERE status='running' ORDER BY n, id")]
     from kx.workers.spawn import live
@@ -187,10 +196,15 @@ def status(store: Store) -> dict:
     board = tasks.listing(store)
     counts = {s: sum(t["status"] == s for t in board) for s in ("active", "waiting", "open")}
     ready = [t for t in board if t["status"] == "open" and not t["blocked_by"]]
+    sharing_info = {}
+    if sharing:
+        info = share.summary(store)
+        sharing_info["sharing"] = {**info, "summary": sharing_line(info)}
     return {
         "competition": {"slug": comp.slug, "kind": comp.kind, "mode": comp.mode, "metric": comp.metric,
                         "direction": comp.direction, **_deadline(store)},
         "needs_you": needs_you(store),
+        **sharing_info,
         "running": {"runs": running, "workers": workers},
         "tasks": {"counts": counts, "active": [t for t in board if t["status"] in ("active", "waiting")],
                   "ready": ready[:5]},
@@ -207,9 +221,29 @@ def header(c: dict) -> str:
     return bold(name) + dim(f" · {c['kind']}/{c['mode']} · {c['metric']} ({c['direction']}){left}")
 
 
+def sharing_line(d: dict) -> str:
+    if "error" in d:
+        return d["error"] + (f" · {d['fix']}" if d.get("fix") else "")
+    files = d["storage"]
+    parts = [f"{d['pending']} unpublished records"]
+    if d["conflicts"]:
+        parts.append(f"{d['conflicts']} conflicts")
+    if files["pending"]:
+        parts.append(f"{files['pending']} pending pins ({files['pending_bytes']:,} bytes)")
+    if files.get("error"):
+        parts.append(files["error"])
+    elif files["pending"] and not files["remote"]:
+        parts.append("set KX_STORAGE before pushing files")
+    if files["missing"]:
+        parts.append(f"{files['missing']} files missing here")
+    if files["unshared_submissions"]:
+        parts.append(f"{files['unshared_submissions']} unshared submissions")
+    return " · ".join(parts)
+
+
 def render_status(st: dict, short: bool = False) -> str:
     W = width()
-    out = [header(st["competition"]), ""]
+    out = [header(st["competition"]), bold("SHARING") + "  " + st["sharing"]["summary"], ""]
     nyou = st["needs_you"]
     out.append(bold("NEEDS YOU") if nyou else bold("NEEDS YOU") + dim("  nothing"))
     for x in nyou:
@@ -309,7 +343,7 @@ RULES = [
 
 
 def context(store: Store, actor, task_id: str | None = None) -> dict:
-    st = status(store)
+    st = status(store, sharing=False)
     t = None
     if task_id:
         try:

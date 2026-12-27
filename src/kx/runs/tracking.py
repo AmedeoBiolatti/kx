@@ -35,6 +35,8 @@ class Run:
     def __init__(self, store: Store, run_id: str):
         self.store = store
         self.id = self.name = run_id
+        self.uid = store.get_run(run_id)["uid"]
+        self.permanent = store.portable("runs", run_id)
         self.dir = store.run_dir(run_id)
         self.dir.mkdir(parents=True, exist_ok=True)
 
@@ -223,12 +225,13 @@ def begin(hypothesis: str, config: dict | None = None, *, parent=None, tags=(), 
         task_id = _tasks.get(store, task)["id"] if task else _tasks.current(store, root, who.name, hypothesis)
         with store.transaction():
             parent_id = _parent(store, parent)
+            started = now()
             key = store.new("runs", {
-                "created": now(), "status": "running", "kind": kind, "hypothesis": hypothesis, "config": dumps(config),
+                "created": started, "status": "running", "kind": kind, "hypothesis": hypothesis, "config": dumps(config),
                 "command": json.dumps(command or sys.argv), "author": who.name, "task": task_id, "parent": parent_id,
                 "grp": group, "seed": seed, "git_sha": g["sha"], "git_branch": g["branch"], "git_dirty": int(g["dirty"]),
                 "worktree": g["worktree"], "host": socket.gethostname(), "pid": os.getpid(),
-                "pid_start": proc_start(os.getpid()), "heartbeat": now(), "env": dumps(env), "gpus": gpus or None})
+                "pid_start": proc_start(os.getpid()), "heartbeat": started, "env": dumps(env), "gpus": gpus or None})
             r = Run(store, key)
             store.add_tags(r.id, tags)
         if g["dirty"]:
@@ -333,6 +336,8 @@ class FileRun(Run):
 
     def __init__(self, run_dir: Path, run_id: str):
         self.store, self.id, self.name, self.dir = None, run_id, run_id, Path(run_dir)
+        self.uid = os.environ.get("KX_RUN_UID")
+        self.permanent = os.environ.get("KX_RUN_REF")
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def score(self, value, protocol, *, se=None, breakdown=None, n=None) -> str:
@@ -481,6 +486,8 @@ def run_dir(run_ref) -> Path:
 def data_dir() -> Path:
     """Local competition data (outside git); also links it as `data/` here."""
     if remote():
+        if not os.getenv("KX_DATA_DIR"):
+            raise KxError("no data staged on this host", fix="kx data on the workspace or kx exec --needs PATH")
         return Path(os.environ["KX_DATA_DIR"])
     comp = _config.load()
     _data.ensure_link(comp)
@@ -493,5 +500,7 @@ def data_dir() -> Path:
 def data_version() -> str:
     """Identifier of the downloaded data, for Protocol specs: kx.Protocol("cv5", data=kx.data_version(), ...)."""
     if remote():
+        if not os.getenv("KX_DATA_VERSION"):
+            raise KxError("no data staged on this host", fix="kx data on the workspace or kx exec --needs PATH")
         return os.environ["KX_DATA_VERSION"]
     return _data.version(_config.load())

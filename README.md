@@ -21,7 +21,7 @@ happen.
 ## Setup
 
 You need git, [uv](https://docs.astral.sh/uv/), the Kaggle CLI logged in (`uv tool install kaggle`, then
-`kaggle auth login`), and rclone if you share a project between machines or use mailbox hosts.
+`kaggle auth login`). For shared files, use a mounted directory or install rclone on each workspace.
 
 ```bash
 git clone https://github.com/AmedeoBiolatti/kx && uv tool install --editable kx    # the kx command
@@ -31,10 +31,10 @@ uv sync && git add -A && git commit -m init
 kx doctor               # Kaggle CLI and login, git, data, docs, the workers' harnesses
 ```
 
-Each machine names itself in `~/.config/kx/machine.yaml`: `name: laptop` (default: its host name; two machines
-must not share one), and `share: gdrive:kx` to share projects with your other machines and people (see
-[The ledger](#the-ledger-machines-and-people)). `git pull` in the kx folder updates kx; then `kx init` in each
-competition repo updates its `docs/kx.md` (the rules agents read) and its skills.
+For work across machines, choose a distinct `name` such as `laptop` in `~/.config/kx/machine.yaml` on each
+machine. The default is its hostname. See [Another machine](#another-machine) for Git and optional file storage.
+After updating kx with `git pull` in the kx folder, run `kx init --no-data` in each competition repo to refresh
+`docs/kx.md` and the skills.
 
 A competition repo then looks like this:
 
@@ -52,13 +52,12 @@ A competition repo then looks like this:
 └── .kx/                    git-ignored: store/ (log/, its cache, runs, artifacts, data) and worktrees/
 ```
 
-Everything for a competition is in its folder: deleting it deletes everything. `store:` in comp.yaml puts the
-store elsewhere (another disk). Never `git clean -x` in a competition repo: it would delete `.kx/`.
+The default store lives under the competition folder. Never run `git clean -x` there. It would delete `.kx/`.
+To use another disk on one machine, copy the complete store first, then run `kx init --store /path/to/store --no-data`.
+This saves the override in the clone's ignored `.kx/store.json`. Existing `store` paths in `comp.yaml` still work.
 
-Only `kx init` starts a ledger (and `kx import`, which brings one in). On a machine that shares nothing, any other
-command that finds none where comp.yaml says (the store moved, its disk is not mounted, `.kx/` was deleted) stops and
-says so, with the newest backup to restore, instead of going on as a project with no history. A machine with a
-`share:` goes on, saying so: `kx sync` brings the history back.
+On a new clone use `kx init --no-data`. If a ledger unexpectedly goes missing, check the mount and backups
+before running `init` again. See [upgrading and recovery](docs/collab.md#upgrading-and-recovery).
 
 ## Runs and scores
 
@@ -112,6 +111,9 @@ cannot be opened is listed with why.
 In [NextCode](https://github.com/AmedeoBiolatti/nextcode), the dashboard is one native editor tab with the same pages
 (Overview, Runs, Training as a wandb-like workspace, Tasks, Findings, Submissions): [nextcode/](nextcode/README.md).
 
+- **Status** shows recent changes, live runs, decisions and sharing. Open **Sharing** to filter files by
+  availability, copy commands for missing files and check which pins still need a push. Run links use portable
+  references so teammates can open the same evidence even when local numbers differ.
 - **Training** works like wandb: the runs that log curves on the left (state, when, how long, host, score; filter,
   or order by the curves they share), and the curves of up to 8 shown runs overlaid on the right, grouped by prefix
   (`train/`, `val_`), then their scores with `kx compare`'s verdict against a baseline, metrics, and what differs in
@@ -205,110 +207,159 @@ A host's environment has every extra of the project. `torch: cu126` on a host re
 same version from that PyTorch index, in its own environment: for a GPU the lock's build does not cover (Maxwell to
 Volta need cu126, whose last release is torch 2.14).
 
-A machine kx cannot reach at all (no ssh, no Tailscale) takes runs through a **mailbox**: an rclone location both
-machines reach, such as a Google Drive folder. Only outbound calls are made, on both sides.
+### Colab
+
+A Colab host uses the authenticated Jupyter connection to its runtime. Configure it in
+`~/.config/kx/hosts.yaml`. The control machine needs a Google OAuth desktop client with the Colab API enabled.
+Put the client JSON in `~/.config/kx/colab-client.json`, set `KX_COLAB_CLIENT_ID` and `KX_COLAB_CLIENT_SECRET`,
+or add `oauth: gdrive` to reuse a named rclone profile's own client ID and secret locally.
 
 ```yaml
-farbox: {kind: mailbox, mailbox: gdrive:kx, gpus: 1}
+colab: {kind: colab, accelerator: T4, gpus: 1, torch: cu126}
 ```
 
 ```bash
-kx remote setup farbox          # puts kx and the data in the mailbox, prints the agent's start command
-# on farbox (rclone configured with the same remote, python3):
-mkdir -p ~/kx-remote/kx && rclone cat gdrive:kx/_kx/kx.tar.gz | tar -xz -C ~/kx-remote/kx
-python3 ~/kx-remote/kx/src/kx/remote/agent.py farbox --mailbox gdrive:kx
-kx remote check farbox          # the agent's last report: machine, GPUs, disk
-kx exec --on farbox -- python scripts/train.py     # then follow, sync and kill as with any host
+kx remote login colab
+kx remote check colab
+kx exec --on colab --detach -- python scripts/train.py
+kx remote follow r12            # or kx remote sync r12 later
 ```
 
-The mailbox has a folder per competition (`<slug>/data/`, `<slug>/runs/<run>/out/`), the kx sources in `_kx/kx.tar.gz` and what
-the machines exchange in `_hosts/<host>/` (heartbeat, jobs, kill notes). kx leaves each run as a job; the agent
-(standard library only) takes it, sets it up as over ssh, runs it one at a time
-(`--max-runs`), and copies its `out/` to the mailbox every few seconds (files over 32 MB when it ends). A run waits
-while no agent is running; `kx remote kill` leaves a note the agent acts on at its next look. Expect updates every
-10 to 30 s. For Google Drive, `rclone config` the remote with the `drive.file` scope on both machines (or copy the
-config: it holds the login, so keep it private, e.g. a Colab notebook secret). Both machines must go through rclone
-and the same Google app: with `drive.file`, files written by another app, such as Colab's own Drive mount, are
-invisible to it. Give rclone your own Google app (rclone's documentation: "Making your own client_id"): its shared
-one is rate-limited, which turns a one-second call into a minute.
+kx sends the job and files directly to the runtime. No notebook, Drive token or queue service is needed there.
+Keep the launching machine online to maintain the connection. For detached jobs, follow or sync to collect the
+result. kx tries to bring **all** files home before releasing the last job's runtime. If space runs out, free
+space and retry `kx remote sync R` promptly. Files left on an expiring runtime may be lost.
+`kx remote release colab` explicitly deletes the runtime, including any running jobs.
 
-On **Colab**, kx can start the runtime itself through the Colab API:
+## Another machine
 
-```yaml
-colab: {kind: mailbox, mailbox: gdrive:kx, launch: colab, accelerator: T4, gpus: 1, torch: cu126}
+Use one **private Git repo per competition**. Code, configuration and reports travel on your usual branches.
+kx publishes the ledger's shared records on a separate `kx/log` branch in the same repo. SQLite, worktrees,
+credentials and process controls stay local. Keep `.kx/` and `data/` ignored.
+
+```bash
+# Laptop, after committing your code and configuring origin
+git push -u origin main
+kx push                         # import first, then append this machine's unpublished records
+
+# Desktop, after installing the same kx version
+git clone <private-repo-url> competition
+cd competition
+kx init --no-data               # indexes the fetched history
+uv sync                         # use the same sibling kx checkout layout as on the laptop
+kx status
+kx data                         # original competition files from Kaggle, when needed
+
+# Later on either machine
+git pull                        # the next kx command imports newly fetched history
+kx                              # what arrived and what needs you
+kx status                       # unpublished records, conflicts, pending pins and missing files
+git push && kx push             # publish code and evidence
 ```
 
-`kx remote login colab` signs in once (the rclone remote's own Google app, scope `colaboratory`). Then `kx exec --on
-colab` gets a runtime with that accelerator, starts the agent on it and runs the job. While the runtime exists, a
-small local process keeps a kernel connection open: Colab Pro reclaims a runtime with no client within half an hour.
-kx deletes the runtime when it records the last run on it ending, or 10 minutes after that run ends if it is not
-syncing (`kx remote release colab` deletes it now). Without `launch:`,
-`kx remote setup colab --notebook kx-colab.ipynb` writes a notebook to run by hand instead. Its first cell reads the
-rclone config from the Colab secret `KX_RCLONE_CONF` (paste `rclone config show gdrive` into it once); its second
-runs the agent for as long as the session lasts.
+A normal `git fetch` that updates `origin/kx/log` is enough too. For a single-branch clone or a history-only
+refresh, use `kx pull`. Opening the ledger only reads local Git objects. No hooks are installed.
+`git push` by itself publishes code. Run `kx push` to share new records.
+`kx sync` still checks Kaggle and `kx remote sync` still collects remote jobs.
 
-## The ledger: machines and people
+`kx brief` includes results that reached this checkout since you last looked, even if they finished days
+earlier. `kx brief --mark` acknowledges them here. Use `kx brief --hours 24` to filter by the original event times.
 
-The ledger is a set of logs, `.kx/store/log/<user>@<machine>.jsonl`: every change (a run started, a score, a note, a
-task claimed) is a line in the log of the machine where it happened, and only that machine writes to it. The SQLite
-file next to it is a cache of the logs, rebuilt when another machine's log arrives: deleting it loses nothing of the
-ledger (only this machine's list of workers and when it last synced). Changes replay in the order they were made as far
-as the machines knew (a logical clock), not by their clocks: a change made after seeing another machine's row comes
-after it.
+### References across clones
 
-Machines and people share a project through a folder all of them reach with rclone (Google Drive, S3, a server):
+Your v3 IDs such as `r0042-fluent-sun` and their folders stay in place. Both machines can create `r42`
+offline. Your `r42` keeps its number and files. If the other run needs a different
+local number, kx assigns one and reconnects its evidence, parents, tasks, approvals, scores and submissions by UID.
+Use a qualified name to point to a particular original run. Set `name: laptop` in `~/.config/kx/machine.yaml`
+or `KX_MACHINE=laptop` before first opening a ledger. The default is the hostname. Each ledger gets a unique suffix.
+
+```bash
+kx show laptop/r42
+kx finding add "improves fold 3" --evidence laptop/r42 desktop/r42
+kx ref r42                      # e.g. laptop~04bd917e58c2/r42, safe to paste into a shared report
+kx ref desktop/F7 --json        # local label, short name, permanent name and UID
+```
+
+The same syntax works for tasks (`T7`), findings (`F3`) and submissions (`S12`). Ambiguous short names list the
+full choices. The dashboard uses permanent links. kx keeps prose exactly as written. Use `--evidence` to link a
+finding to runs, and paste the output of `kx ref` into text when you need an unambiguous reference.
+
+In a shared repo, new task branches include the task UID. Push the task branch with Git and publish the task
+with `kx push`. After `git fetch` on another machine, `kx spawn` can start from that fetched branch and
+`kx task merge laptop/T7` can merge it, even if the task has a different local number.
+
+Independent edits merge automatically. If two people change the same field differently, both versions are
+available for review and publishing pauses.
+
+```bash
+kx history conflicts
+kx history resolve 1 --ours      # or --theirs, after reviewing both versions
+kx push
+kx history verify                # replay the fetched log in a temporary empty ledger
+```
+
+### Sharing large files
+
+Git history works on its own. For models, derived data, training records and submitted files, configure the same
+rclone destination on each machine (Google Drive is one option) or point both at a shared directory. Each machine
+uses its own credentials. For example, after `rclone config`, add this to `~/.config/kx/machine.yaml`.
 
 ```yaml
-# ~/.config/kx/machine.yaml
-share: gdrive:kx        # <share>/<slug>/: everyone's logs and run records
-name: laptop            # this machine in the logs (default: its host name); user: defaults to your login
+name: laptop
+storage: gdrive:kx
 ```
 
 ```bash
-git push && kx sync     # machine A: code to GitHub, history to the shared folder
-git clone ... && cd <competition> && kx init --no-data && kx data && kx sync     # machine B, the first time
+# On the machine with the files
+kx pin r42 ckpt/best.pt          # a file or directory relative to the run
+kx pin data derived/features     # relative to the competition data folder
+kx storage list --pending        # review your explicit selections
+kx push                          # upload the files, then publish their manifests in Git
+
+# On the other machine
+kx pull
+kx status
+kx storage list data --missing   # see available paths before downloading
+kx storage list laptop/r42
+kx fetch laptop/r42 --records    # logs, curves and logged tables
+kx fetch laptop/r42 ckpt/best.pt
+kx fetch data derived/features
 ```
 
-`kx sync` puts this machine's logs and run records (logs, curves, tables, the files it submitted; one archive per
-run, sent when its files change) in the shared folder and takes everyone else's, then syncs with Kaggle (`--ledger`:
-only the first part). Logs only grow and each has one writer, so a sync never merges or overwrites anything: two
-machines working at the same time both keep their work. No copy of a log replaces a longer one, here or in the shared
-folder: a machine that lost its store (a new clone, `.kx/` deleted) gets its log and run records back at its next
-sync, and if it wrote before that, what it wrote is kept beside them (`<user>@<machine>+fork-<time>.jsonl`; what
-both copies have counts once). Their ids do not clash: two runs both numbered 12 have different names (`r12` then
-means this machine's, and kx says that another machine has one; write full ids where others read them). In the rare
-case two machines made the very same id, this machine's keeps it here and the other shows with a suffix
-(`r0012-fluent-sun~3f2a`, the sync says so); either form finds the same run on every machine. Run outputs stay where
-they were made: a remote run's on its host (`kx fetch`), a local run's on its machine.
+`kx pin` hashes local files offline. Keep the originals in place until the push succeeds. If the contents change,
+review and pin again. Cancel a pending selection with `kx pin --remove r42 ckpt/best.pt`. This leaves the files intact.
 
-Each machine needs its own `name:`. Two stores writing under one name (two rented boxes both called `ubuntu`) are
-refused at the sync, until one gets another name; what it wrote under the old one moves to the new one. Renaming a
-machine is fine: the logs, tasks, runs and budgets under its old name stay its own.
+With storage configured, `kx push` also preserves finished runs' logs, curves, tables and exact submitted files.
+Review their contents before sharing. `kx push --no-files` publishes records and already uploaded manifests.
+Pending pins stay local for a later push. `kx pull` transfers metadata only. kx verifies shared files by SHA-256
+and refuses to overwrite different bytes at the destination.
 
-A task's owner is who claimed it and where: `me@laptop`, `codex-1@gpubox` (the same worker name from comp.yaml on two
-machines is two owners). Two claims of one task (`kx task start`, `kx spawn`) made without seeing each other: the
-earlier by the clock keeps it, and a `kx task done` or `wait` the other machine made under its claim changes nothing
-(a task one of them finished first stays done). The machine that lost the claim hears of it
-at its sync, and `kx status` lists it with the command that stops its worker.
+```python
+import kx
+weights = kx.output("laptop/r42", "ckpt/best.pt")  # local Path, fetched on first use
+features = kx.output("data", "derived/features/part-0.parquet")
+```
 
-`kx export [FILE]` writes the whole history in one file (every log here, this machine's run records); `kx import
-FILE` takes one in, to move a project without a shared folder or to add a second project for the same competition.
-`kx import` alone brings in this store's ledger from kx before the logs (`ledger.sqlite`), once: every run, task,
-finding and submission keeps its number and gets a name (`r0012` becomes `r0012-<name>`), and the run folders are
-renamed to match. `kx import PATH` does the same for another store or repo, taking its runs' kx files.
+For a remote job, declare inputs up front. The workspace fetches them before starting the runtime and
+`kx.output` reads the staged files on the host. After `kx init --no-data`, a job can use pinned features
+alone. In that case `kx.data_version()` on the host identifies the selected files by content.
 
-### Moving a project from kx v2
+```bash
+kx exec --on HOST --needs derived/features --needs laptop/r42:ckpt/best.pt -- python scripts/train.py
+```
 
-A v2 project keeps its ledger in `.kx/store/ledger.sqlite`; v3 never changes that file, so it stays as a fallback.
+### Existing projects
 
-1. Let remote runs in flight finish, and stop the agents and workers on every machine: what v2 writes after the
-   import does not reach v3.
-2. Install v3 on every machine (`git pull` in the kx folder; `kx` on PATH is what workers call), each with its own
-   `name:` in `~/.config/kx/machine.yaml`.
-3. On one machine only, the one with the fullest ledger: `kx import` in the repo, then `kx init` (rewrites
-   `docs/kx.md` for v3) and commit it. Compare `kx status` with what v2 showed.
-4. `kx sync` there, then on the other machines.
-5. Restart mailbox hosts' agents (`kx remote setup HOST` prints the start command).
+On v3, keep the same store. kx rebuilds the SQLite cache from the existing logs on first open. There is no
+reimport step. Run `kx backup` before moving anything. Finish jobs queued through a mailbox with the version
+that launched them. New jobs use SSH or direct Colab. For a v3 project already using `share`, see the
+[upgrade sequence](docs/collab.md#upgrading-and-recovery) before publishing.
+
+`kx export [FILE]` writes a portable archive of logs and local run records. `kx import FILE` reads it.
+To upgrade from v2, stop old writers, keep a copy of the full store and run `kx import` on the machine with the
+most complete `ledger.sqlite`. The original database stays intact. Runs retain their numbers and gain names.
+Review `kx status`, run `kx init --no-data`, commit the refreshed project files and publish from that machine
+first. Use `kx pull` on the others.
 
 ## Tasks and findings
 
@@ -379,7 +430,7 @@ the person comes to them in a form they can answer without commands, wherever th
 
 `kx submit R -m "..." --why "..." --expect "..."` builds an immutable artifact, smoke-tests it, checks slots,
 duplicates and (rl) the ladder, and shows a preview; `--yes` sends it. `kx kernel push R` and `kx dataset push R PATH`
-work the same way. `kx sync` brings the other machines' history, then fetches results and a leaderboard snapshot
+work the same way. `kx sync` fetches results and a leaderboard snapshot
 (only what changed goes into the log); `kx subs` lists submissions with today's slots, counted from everyone's (and the
 ladder, simulations); `kx subs S12` shows one with its games.
 
@@ -475,7 +526,7 @@ the cap. `kx budget` shows usage.
 comp.yaml is shared by everyone, so each cap counts what its metric is paid from: submissions the team's (Kaggle's
 team slots), `kaggle_gpu_hours`, `tokens` and `cloud_usd` a person's (all their machines with the same `user:` in
 machine.yaml), `gpu_hours` this machine's GPUs. `budgets: {scope: {tokens: team}}` changes one. A worker's own cap
-(`budgets.workers`) counts that worker on this machine. Another machine's usage counts once it has synced.
+(`budgets.workers`) counts that worker on this machine. Other machines' usage counts once their records arrive.
 
 ## Where runs happen, where files live
 
@@ -491,16 +542,18 @@ storage:
 
 `runs.on` refuses (exit 4) a run anywhere else: `kx exec --on` another host, a local `kx exec`, a script calling
 `kx.run(...)` here. `storage.keep: here` changes how a remote run ends: every file comes back, files over 32 MB
-too; once kx has checked that all of them are here whole, it deletes the host's copy (a mailbox host's: from the
-mailbox, and its agent deletes its own copy at its next look). What cannot come back (the host is unreachable, the
-store has no room) stays on the host, listed by `kx show`, and the next `kx remote sync R` tries again.
+too. Once kx has checked that all of them are here whole, it deletes the host's copy.
+If the host is unreachable or the local store is full, `kx show` lists the files left on the host.
+The next `kx remote sync R` tries again.
 `storage.max_gb` refuses (exit 4) a new run, `kx fetch` and `kx data` once the store would go over it, naming the
 largest runs. `kx budget` shows `store: 143 / 200 GB`; `kx status` says when it is nearly full.
 
-`kx gc` frees space: it previews, and with `--yes` deletes, what runs nobody needs made (those tagged `discarded`,
-failed ones older than `--failed-days 7`, or the runs named), here and on their host. What kx recorded stays (the
-ledger, scores, notes, curves, logged tables, the end of the logs); runs a submission or a push came from, and the
-best run, are kept whole. Workers cannot pass `--yes`.
+`kx gc` previews which run outputs it can delete locally and on the execution host. By default it selects runs
+tagged `discarded` and failed runs older than seven days. Use `--failed-days` to change the cutoff or name the
+runs explicitly. Pass `--yes` to delete the outputs. Workers cannot confirm deletion.
+
+kx keeps the ledger, scores, notes, curves, logged tables and the end of each log. It protects the best run,
+runs with pending pins, and runs used for submissions, kernel pushes or dataset pushes.
 
 Like the rest of kx these rules guard against mistakes: a command run without kx is not stopped.
 
@@ -513,11 +566,10 @@ uv run pytest
 ```
 src/kx/
   __init__.py   the Python API competition code imports (kx.run, kx.Protocol, ...)
-  ledger/       comp.yaml (config), the logs and their SQLite cache (store), ids (names), kx sync and export
-                (sync), old ledgers in (port)
+  ledger/       config, logs and SQLite cache, portable IDs, Git history, file storage and imports
   runs/         kx.run, kx exec, protocols, compare, progress and curves, run objects
   capture/      what code logs to wandb / MLflow, recorded in its run (one adapter per library, an import hook)
-  remote/       hosts (ssh, mailbox), run.sh, kx exec --on (ship, launch, copy back, record), the mailbox agent
+  remote/       SSH and direct Colab hosts, run.sh, kx exec --on, copy-back and recording
   board/        tasks and findings; decide: what waits on the person (kx approve, kx answer)
   kaggle/       the Kaggle CLI client, competition pages, data, submissions, kernels, ladder
   guard/        actors, budgets, the project's rules (runs.on, storage), the gate on actions that leave the machine
@@ -533,17 +585,11 @@ tests/          one file per area
 nextcode/       the NextCode extension: kx.wasm starts `kx nextcode panel`, which draws the panel (views/nextcode/)
 ```
 
-How the shared ledger works is in [The ledger](#the-ledger-machines-and-people) and
-[docs/collab.md](docs/collab.md) (also where kx is going); why kx is a ledger rather than an autopilot is in
-[docs/v2.md](docs/v2.md).
-The older autopilot version is tag `v1`.
+[Sharing a competition](docs/collab.md) describes the log format, storage and recovery.
+[The original design](docs/v2.md) describes the move from the v1 autopilot to a ledger.
 
 ## Privacy
 
-kx keeps everything on your machines: the ledger, runs and data. It talks only to Kaggle (through the kaggle CLI),
-to hosts you configure, to the storage you name for mailbox hosts and for `share:` (the logs and run records of
-the projects you sync), and, when you set `notify.ntfy`, to that ntfy server (the notices' text: task, run and
-submission names and what they wait on). The Google Drive app it uses through
-rclone is described in [PRIVACY.md](PRIVACY.md).
-
-MIT licensed ([LICENSE](LICENSE)).
+Use a private competition repo. Everyone who can read it can also read the published history, including
+commands, configuration and notes. Review files before uploading them. [PRIVACY.md](PRIVACY.md) describes
+what kx sends to Git, storage, execution hosts, Kaggle and other configured services.

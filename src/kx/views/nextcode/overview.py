@@ -7,7 +7,7 @@ from __future__ import annotations
 from kx.board.decide import waits
 from kx.views.nextcode import Ctx, Go, comp, footer, header, states
 from kx.views.nextcode.widgets import (BLUE, GREEN, GREY, HOST, RED, chart, col, esc, grid, label, md, progress, select,
-                                       stat, table, thin, tick, trunc)
+                                       stat, table, thin, trunc)
 
 
 def view(ctx: Ctx) -> tuple[dict, dict]:
@@ -27,16 +27,19 @@ def view(ctx: Ctx) -> tuple[dict, dict]:
         b = brief.brief(st)
     hist = history(c.root, ctx.value("protocol", "") or None)
     lbd = leaderboard(c.root, None)
-    state = {"protocol": hist["protocol"], "metric": ctx.value("metric", ""), "run": ctx.state.get("run"), "x0": {},
+    state = {"protocol": hist["protocol"], "metric": ctx.value("metric", ""), "run": ctx.state.get("run"), "plots": {},
              "tasks": [], "subs": [], **state0}
     for table_, page in (("tasks", "tasks"), ("subs", "subs")):  # a row: that task or submission, in its page
         if (key := ctx.row(table_, ctx.state.get(table_) or [])) is not None:
             raise Go(page, open=key)
     n = 250 if ctx.tight else 1000
     pts = [p for p in hist["points"] if isinstance(p["value"], (int, float)) and isinstance(p["best"], (int, float))]
-    for name in ("scores", "metric"):  # a point clicked: its run, in the chart as it was drawn
-        if (hit := ctx.selected(name)) and (shown := window(points_of(pts, name, state["metric"]), ctx.state, name, n)):
-            state["run"] = shown[hit[1]]["run"] if 0 <= hit[1] < len(shown) else state["run"]
+    # Older runs may have arrived anywhere in the timeline since the chart was drawn.
+    for name in ("scores", "metric"):
+        if hit := ctx.selected(name):
+            shown = ctx.state.get("plots", {}).get(name, [])
+            if isinstance(hit[1], int) and 0 <= hit[1] < len(shown):
+                state["run"] = shown[hit[1]]
     if ctx.clicked("close-run"):
         state["run"] = None
     if ctx.clicked("train-run") and state["run"]:
@@ -45,7 +48,8 @@ def view(ctx: Ctx) -> tuple[dict, dict]:
     from kx.views.nextcode.runs import run_card
     body = [header(d["competition"]["slug"], competition_line(d["competition"])
                    + (" · click a point on a chart to open its run" if charts and HOST.api >= 4 else "")),
-            *decide.since(b), *decide.needs(d["needs_you"], state, ctx), stats(d), grid("charts", *charts, min_width=440),
+            stats(d, lbd), *decide.needs(d["needs_you"], state, ctx),
+            label("sharing", "Sharing · " + d["sharing"]["summary"]), *decide.since(b), grid("charts", *charts, min_width=440),
             col("card", *run_card(state["run"], ctx.tight)) if state["run"] else None,
             *running(d["running"]), *submissions(d["submissions"]["recent"], state), *task_list(d["tasks"], ctx.tight, state),
             *budget_list(d["budgets"]), footer()]
@@ -59,18 +63,21 @@ def competition_line(c: dict) -> str:
     return f"{c['kind']} competition · {esc(c['metric'])} ({c['direction']}){left}"
 
 
-def stats(d: dict) -> dict:
+def stats(d: dict, lbd: dict) -> dict:
     from kx.views.text import dur, num
     res, sub = d["results"], d["submissions"]
     ref, best, sl, lb = res["reference"], (res["best"] or [None])[0], sub["slots"], sub["lb"]
-    pub = [x["public"] for x in sub["recent"] if x.get("public") is not None]
+    best_of = min if d["competition"]["direction"] == "min" else max
+    pub = lb.get("our_score") if lb else None
+    if pub is None:
+        pub = best_of((x["public"] for x in lbd["submissions"]), default=None)
     runs, workers, tc = d["running"]["runs"], d["running"]["workers"], d["tasks"]["counts"]
     full = bool(sl.get("limit")) and sl["used"] >= sl["limit"]
     cells = [
         ("best", "Best local score", (num(best["value"]) + (f" ±{num(best['se'], 2)}" if best["se"] is not None else ""))
          if best else "–", f"{best['run']} · {ref['id']}" if best else (ref["id"] or "no scored runs yet"), BLUE if best else None),
-        ("public", "Public leaderboard", (num(max(pub), 3) if pub else "–") + (f" #{lb['our_rank']}" if lb and lb.get("our_rank") else ""),
-         f"of {lb['n_teams']:,} teams" if lb and lb.get("n_teams") else "kx sync to fetch", 1 if pub else None),
+        ("public", "Public leaderboard", (num(pub, 6) if pub is not None else "–") + (f" #{lb['our_rank']}" if lb and lb.get("our_rank") else ""),
+         f"of {lb['n_teams']:,} teams" if lb and lb.get("n_teams") else "kx sync to fetch", 1 if pub is not None else None),
         ("slots", "Submissions today", f"{sl['used']}" + (f" of {sl['limit']}" if sl.get("limit") else ""),
          ("none left · " if full else "") + f"resets in {dur(sl.get('reset_in_s'))}", (RED if full else GREEN) if sl.get("limit") else None),
         ("running", "Running now", str(len(runs) + len(workers)),
@@ -80,23 +87,6 @@ def stats(d: dict) -> dict:
         return table("stats", [c[1] for c in cells], [[c[2] for c in cells], [c[3] for c in cells]], widths=[200] * len(cells))
     return grid("stats", *[stat(f"stat-{k}", name, value, sub_, color) for k, name, value, sub_, color in cells],
                 min_width=200, gap=12)
-
-
-# --- charts. x is the run number, so a point is a run; `window` keeps what was drawn, for a click to find its run
-
-
-def points_of(pts: list[dict], chart_id: str, metric: str) -> list[dict]:
-    if chart_id == "scores":
-        return pts
-    return [p for p in pts if isinstance((p.get("metrics") or {}).get(metric), (int, float))]
-
-
-def window(pts: list[dict], state: dict, chart_id: str, n: int) -> list[dict]:
-    """The points the chart showed: from the first run it showed (state x0, a run id), else the last n."""
-    x0 = (state.get("x0") or {}).get(chart_id)
-    if isinstance(x0, str) and (at := next((i for i, p in enumerate(pts) if p["run"] == x0), None)) is not None:
-        return pts[at:at + n]
-    return pts[-n:]
 
 
 def hover(p: dict) -> str:
@@ -125,11 +115,11 @@ def scores(hist: dict, ref: dict, pts: list[dict], state: dict, n: int) -> list[
     shown = pts[-n:]
     if not shown:
         return [boxed("scores", "Score over time", "", pick, None, "No scored runs under this protocol.")]
-    state["x0"]["scores"] = shown[0]["run"]
-    x = lambda p: p["n"]  # noqa: E731
-    c = chart("scores", hist["protocol"], kind="scatter", x_label="run", y_label="score", height=260, series=[
-        {"name": "best so far", "style": "step", "color": 0, "points": [(x(p), p["best"], hover(p)) for p in shown]},
-        {"name": "each run", "style": "points", "color": 1, "points": [(x(p), p["value"], hover(p)) for p in shown]}])
+    state["plots"]["scores"] = [p["run"] for p in shown]
+    first = len(pts) - len(shown) + 1
+    c = chart("scores", hist["protocol"], kind="scatter", x_label="start order", y_label="score", height=260, series=[
+        {"name": "best so far", "style": "step", "color": 0, "points": [(i, p["best"], hover(p)) for i, p in enumerate(shown, first)]},
+        {"name": "each run", "style": "points", "color": 1, "points": [(i, p["value"], hover(p)) for i, p in enumerate(shown, first)]}])
     more = f" · last {len(shown)} of {len(pts)}" if len(shown) < len(pts) else ""
     return [boxed("scores", "Score over time", f"click a point to open its run{more}", pick, c,
                   title="Score over time" + ("" if pick else f" · {hist['protocol']}") + more)]
@@ -150,10 +140,10 @@ def metrics(pts: list[dict], state: dict, n: int) -> list[dict]:
     pick = select("metric", "Metric", metric or "-", [("-", "Pick a reported metric…"), *((k, f"{k} · {counts[k]} runs") for k in names)])
     if not metric:
         return [boxed("metric", "Reported metrics", f"{len(names)} numbers the scored runs log", pick, None)]
-    shown = points_of(pts, "metric", metric)[-n:]
-    state["x0"]["metric"] = shown[0]["run"]
-    c = chart("metric", metric, kind="scatter", x_label="run", y_label=metric, height=260, series=[
-        {"name": metric, "style": "points", "color": 2, "points": [(p["n"], p["metrics"][metric], hover(p)) for p in shown]}])
+    shown = [(i, p) for i, p in enumerate(pts, 1) if isinstance(p["metrics"].get(metric), (int, float))][-n:]
+    state["plots"]["metric"] = [p["run"] for _, p in shown]
+    c = chart("metric", metric, kind="scatter", x_label="start order", y_label=metric, height=260, series=[
+        {"name": metric, "style": "points", "color": 2, "points": [(i, p["metrics"][metric], hover(p)) for i, p in shown]}])
     return [boxed("metric", "Reported metric", "", pick, c)]
 
 

@@ -38,7 +38,9 @@ def validate(runs: dict, storage: dict, where) -> None:
     cap = storage.get("max_gb")
     if cap is not None and (not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap <= 0):
         raise KxError(f"{where}: storage.max_gb must be a positive number (GB)")
-    if unknown := sorted(set(storage) - {"keep", "max_gb"}):
+    if "remote" in storage and not isinstance(storage["remote"], str):
+        raise KxError(f"{where}: storage.remote must be an rclone location or an absolute path")
+    if unknown := sorted(set(storage) - {"keep", "max_gb", "remote"}):
         raise KxError(f"{where}: unknown storage option(s) {', '.join(unknown)}", fix="storage: {keep: here, max_gb: 200}")
 
 

@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from kx.ledger import refs
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, author, dumps, loads, now, owner
 from kx.runs import git
@@ -21,6 +22,7 @@ STALE_DAYS = 3  # an active task with nothing new for this long shows in kx stat
 def get(store: Store, ref) -> dict:
     d = dict(store.one("SELECT * FROM tasks WHERE id=?", (store.resolve(ref, "tasks"),)))
     d["depends"] = loads(d["depends"]) or []
+    d["permanent"] = store.portable("tasks", d["id"])
     return d
 
 
@@ -37,11 +39,14 @@ def current(store: Store, root: Path | None = None, actor: str | None = None,
     branch = (git.info(root) or {}).get("branch") or ""
     m = BRANCH.match(branch)
     if m:
+        if uid := re.search(r"-kx-([a-zA-Z0-9_-]{32})$", branch):
+            row = store.one("SELECT id FROM tasks WHERE uid=?", (uid[1],))
+            return row["id"] if row else None
         row = store.one("SELECT id FROM tasks WHERE branch=?", (branch,))
         if row:
             return row["id"]
         # else the id is the longest start of the branch's words that is a number and a name (the name and the slug
-        # look alike); never the number alone: another machine's task branch, before its task came with kx sync,
+        # look alike); never the number alone: another machine's task branch, before its task arrived,
         # would be this machine's task of that number
         parts = m.group(1).split("-")
         for k in range(len(parts), 2, -1):
@@ -184,18 +189,48 @@ def held(t: dict) -> dict:
     return {"owner": t["owner"]} if t["status"] in ("active", "waiting") and t["owner"] else {}
 
 
+def _task_ref(store, t):
+    """Find a previously published branch even after a task was renamed or got a different local number."""
+    from kx.ledger.gitlog import GitLog
+    remote = GitLog(store).remote
+    local, upstream = "refs/heads/", f"refs/remotes/{remote}/"
+    suffix = f"-kx-{t['uid']}"
+    names = subprocess.run(["git", "for-each-ref", "--format=%(refname)", local + "task/", upstream + "task/"],
+                           cwd=store.comp.main_root, text=True, capture_output=True, check=True).stdout.splitlines()
+    for prefix in (local, upstream):
+        branches = [name[len(prefix):] for name in names if name.startswith(prefix)
+                    and name.endswith(suffix) and BRANCH.match(name[len(prefix):])]
+        if len(branches) > 1:
+            raise KxError(f"several branches for {t['id']}", fix="choose one in Git: " + ", ".join(branches))
+        if branches:
+            return branches[0], prefix + branches[0]
+    return None, None
+
+
 def make_worktree(store: Store, t: dict) -> tuple[Path, str]:
-    """<repo>/.kx/worktrees/T<n>-<slug> on branch task/T<n>-<slug>, from the main checkout's HEAD (kx spawn)."""
+    """Start from the local task branch, a fetched branch for the same UID, or the main checkout's HEAD."""
     from kx.ledger.config import worktrees_dir
     main = store.comp.main_root
     name = f"{t['id']}-{slug(t['title'])}"
     path, branch = worktrees_dir(main) / name, f"task/{name}"
     if path.exists():
-        return path, branch
+        return path, t.get("branch") or (git.info(path) or {}).get("branch") or branch
+    # A branch checked out on a different clone may have a completely different local T-number.
+    known, source = _task_ref(store, t)
+    if t.get("branch"):
+        branch = t["branch"]
+    elif known:
+        branch = known
+    elif store.setting("history_tip") or subprocess.run(["git", "remote"], cwd=main, capture_output=True).stdout.strip():
+        branch = f"task/T{t['origin_id']}-{t['name']}-{slug(t['title'])}-kx-{t['uid']}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    exists = subprocess.run(["git", "rev-parse", "--verify", "--quiet", branch], cwd=main, capture_output=True).returncode == 0
-    cmd = (["git", "worktree", "add", str(path), branch] if exists else
-           ["git", "worktree", "add", "-b", branch, str(path), "HEAD"])
+    exists = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/heads/" + branch], cwd=main).returncode == 0
+    if exists:
+        cmd = ["git", "worktree", "add", str(path), branch]
+    elif known == branch and source.startswith("refs/remotes/"):
+        cmd = ["git", "worktree", "add", "--track", "-b", branch, str(path), source]
+    else:
+        cmd = ["git", "worktree", "add", "-b", branch, str(path), "HEAD"]
     r = subprocess.run(cmd, cwd=main, capture_output=True, text=True)
     if r.returncode != 0:
         raise KxError(f"git worktree add failed: {(r.stdout + r.stderr).strip()}")
@@ -209,6 +244,16 @@ def make_worktree(store: Store, t: dict) -> tuple[Path, str]:
 
 def wait(store: Store, ref, on: str, text: str = "") -> dict:
     t = get(store, ref)
+    on = on.strip()
+    # Resolve a portable wait once, so a later short-name collision cannot change its meaning.
+    prefix, _, target = on.rpartition(":")
+    if prefix in ("", "task", "run", "submission") and "/" in target and refs.REF.fullmatch(target):
+        table = {"run": "runs", "submission": "submissions"}.get(prefix, "tasks")
+        local = refs.resolve(store, table, target)
+        on = f"{prefix}:{local}" if prefix else local
+    elif on.startswith("kx ") and "/" in on:
+        from kx.board import decide
+        on = decide.bind(store, on)
     store.update("tasks", {"status": "waiting", "waiting_on": on, "updated": now()}, id=t["id"], **held(t))
     if text:
         note(store, t["id"], text)
@@ -241,6 +286,7 @@ def listing(store: Store, all_: bool = False) -> list[dict]:
     for r in rows:
         d = dict(r)
         d["depends"] = loads(d["depends"]) or []
+        d["permanent"] = store.portable("tasks", d["id"])
         d["blocked_by"] = blockers(store, d) if d["status"] in OPEN else []
         last = store.one("SELECT ts, text FROM task_notes WHERE task=? ORDER BY ts DESC, id DESC LIMIT 1", (d["id"],))
         d["last_note"] = dict(last) if last else None
@@ -276,8 +322,9 @@ def waiting_resolved(store: Store, t: dict) -> str | None:
 def merge(store: Store, ref) -> str:
     """Merge the task branch into the main checkout's current branch (no fast-forward) and remove its worktree."""
     t = get(store, ref)
-    if not t["branch"]:
-        raise KxError(f"{t['id']} has no branch", fix="it was worked on in the main checkout: nothing to merge")
+    branch = t["branch"] or _task_ref(store, t)[1]
+    if not branch:
+        raise KxError(f"{t['id']} has no branch here", fix="git fetch if its branch was pushed on another machine")
     main = store.comp.main_root
     g = git.info(main)
     if g and [c for c in g["changes"] if not c.endswith((" data", " data/"))]:
@@ -287,17 +334,17 @@ def merge(store: Store, ref) -> str:
         w = git.info(wt)
         if w and w["changes"]:
             raise KxError(f"{wt} has uncommitted changes", fix=f"commit them on {t['branch']} first")
-    r = subprocess.run(["git", "merge", "--no-ff", "-m", f"Merge {t['id']}: {t['title']}", t["branch"]], cwd=main,
+    r = subprocess.run(["git", "merge", "--no-ff", "-m", f"Merge {t['id']}: {t['title']}", branch], cwd=main,
                        capture_output=True, text=True)
     if r.returncode != 0:
         subprocess.run(["git", "merge", "--abort"], cwd=main, capture_output=True)
-        raise KxError(f"merge of {t['branch']} failed (aborted): {(r.stdout + r.stderr).strip()[-1500:]}",
-                      fix=f"resolve by hand: git merge {t['branch']}")
+        raise KxError(f"merge of {branch} failed (aborted): {(r.stdout + r.stderr).strip()[-1500:]}",
+                      fix=f"resolve by hand: git merge {branch}")
     out = r.stdout.strip()
     if wt and wt.exists():
         rm = subprocess.run(["git", "worktree", "remove", str(wt)], cwd=main, capture_output=True, text=True)
         out += "\n" + (f"removed {wt}" if rm.returncode == 0 else f"kept {wt}: {rm.stderr.strip()}")
-    if not (wt and wt.exists()):  # the branch is merged and nothing checks it out any more: delete it (-d: merged only)
+    if t["branch"] and not (wt and wt.exists()):  # remove only a merged branch owned by this worktree
         if subprocess.run(["git", "branch", "-d", t["branch"]], cwd=main, capture_output=True).returncode == 0:
             out += f"\ndeleted branch {t['branch']}"
     store.update("tasks", {"worktree": None, "updated": now()}, id=t["id"])

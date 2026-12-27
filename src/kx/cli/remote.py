@@ -3,9 +3,7 @@ kx exec --on HOST)."""
 
 from __future__ import annotations
 
-import json
 import sys
-from pathlib import Path
 
 from kx.cli.common import Out, S
 from kx.ledger import config
@@ -32,14 +30,14 @@ def cmd_list(a):
                 inf = execute.info(st, r["id"])
                 runs.append({"run": r["id"], "host": inf["host"], "hypothesis": r["hypothesis"],
                              "elapsed_s": age_s(r["created"]), "synced": inf.get("synced")})
-    data = {"hosts": [{"name": h.name, "kind": h.kind, "ssh": h.ssh, "mailbox": h.mailbox, "local": h.local, "dir": h.dir, "gpus": h.gpus,
+    data = {"hosts": [{"name": h.name, "kind": h.kind, "ssh": h.ssh, "accelerator": h.accelerator, "local": h.local, "dir": h.dir, "gpus": h.gpus,
                        "usd_per_hour": h.usd_per_hour, "running": sum(x["host"] == h.name for x in runs)} for h in hs.values()],
             "running": runs, "hosts_file": str(hosts.HOSTS_FILE)}
     if not hs:
         return Out(data, f"no hosts configured. Add them to {hosts.HOSTS_FILE}:\n"
                          "  lambda: {ssh: ubuntu@203.0.113.7, gpus: 1, usd_per_hour: 1.29}\n"
                          "then: kx remote check lambda")
-    text = table([[h["name"], h["kind"], h["ssh"] or h["mailbox"] or "local", h["gpus"] or "", f"${h['usd_per_hour']:g}/h" if h["usd_per_hour"] else "",
+    text = table([[h["name"], h["kind"], h["ssh"] or ("Colab" if h["kind"] == "colab" else "local"), h["gpus"] or "", f"${h['usd_per_hour']:g}/h" if h["usd_per_hour"] else "",
                    h["running"] or ""] for h in data["hosts"]], ["host", "kind", "where", "gpus", "price", "running"])
     if runs:
         text += "\n\n" + table([[x["run"], x["host"], dur(x["elapsed_s"]), ago(x["synced"]) + " ago" if x["synced"] else "never",
@@ -91,7 +89,7 @@ def cmd_add(a):
 
     from kx.remote import execute, hosts
     comp = _comp()
-    if a.name in hosts.load(comp) and not a.force:
+    if not a.force and a.name in hosts.load(comp, selected=a.name):
         raise KxError(f"there is a host {a.name!r} already", fix=f"kx remote check {a.name} (or --force to add it again)")
     peer = None
     if a.ssh:
@@ -126,24 +124,9 @@ def cmd_add(a):
 
 
 def cmd_setup(a):
-    from kx.remote import execute, hosts, mailbox
-    if a.notebook and hosts.get(a.host, _comp()).kind != "mailbox":  # before shipping anything
-        raise KxError(f"--notebook: {a.host} is not a mailbox host", fix=f"kind: mailbox, mailbox: gdrive:kx  (for {a.host})")
+    from kx.remote import execute
     r = execute.setup(a.host)
     env = r["env"]
-    if r.get("start") and a.notebook:
-        h = hosts.get(a.host, _comp())
-        path = Path(a.notebook).expanduser()
-        path.write_text(json.dumps(mailbox.notebook(h), indent=1) + "\n")
-        r["notebook"] = str(path)
-        return Out(r, f"the mailbox has kx and data {r['data_version'] or 'none'} for {r['host']}. Wrote {path}: open it "
-                      f"in Colab (File → Upload notebook), add the secret {mailbox.NOTEBOOK_SECRET} = the output of "
-                      f"`rclone config show {h.mailbox.split(':', 1)[0]}` here, pick a GPU runtime and run both cells; "
-                      f"then: kx remote check {r['host']}")
-    if r.get("start"):  # a mailbox host: its agent sets each run up itself
-        return Out(r, f"the mailbox has kx and data {r['data_version'] or 'none'} for {r['host']}. Start its agent there "
-                      f"(it needs rclone with the same remote, and python3):\n  {r['start']}\n"
-                      f"keep it running (nohup ... &, tmux, or a notebook cell); then: kx remote check {r['host']}")
     return Out(r, f"{r['host']} is ready for runs: data {r['data_version'] or 'none'}"
                   + (f", environment {env['key']} (Python {env['python']}, torch {env['torch'] or 'none'}"
                      f"{', CUDA' if env['cuda'] else ''})" if env else ""))
@@ -155,8 +138,8 @@ def cmd_sync(a):
     if not items:
         return Out([], "no remote runs running")
     return Out(items, "\n".join(f"{x['run']} on {x['host']}: {x['state']}" + (f" (exit {x['exit']})" if "exit" in x else "")
-                                + (" · files over 32 MB still on the host (low disk space here)" if x.get("complete") is False else "")
-                                + (f" · copy failed: {x['error']}" if x.get("error") else "") for x in items))
+                                + (" · files over 32 MB still on the host (low disk space here)" if x.get("complete") is False and not x.get("error") else "")
+                                + (f" · {x['error']}" if x.get("error") else "") for x in items))
 
 
 def cmd_follow(a):
@@ -170,8 +153,8 @@ def cmd_follow(a):
 def _colab_host(name):
     from kx.remote import hosts
     h = hosts.get(name, _comp())
-    if h.launch != "colab":
-        raise KxError(f"{name} is not a host kx starts on Colab", fix=f"kind: mailbox, mailbox: gdrive:kx, launch: colab  (for {name})")
+    if h.kind != "colab":
+        raise KxError(f"{name} is not a host kx starts on Colab", fix=f"kind: colab, accelerator: T4  (for {name})")
     return h
 
 
@@ -183,13 +166,10 @@ def cmd_login(a):
 
 
 def cmd_launch(a):
-    from kx.remote import colab, execute
-    h = _colab_host(a.host)
-    if _comp() is not None:
-        execute.setup(a.host)  # the kx sources (and data) the agent starts from, where missing or changed
-    r = colab.launch(h)
-    return Out(r, f"{a.host}: agent started on {r['runtime']} ({(r['spec'] or {}).get('accelerator', '?')}"
-                  f"{', new runtime' if r['created'] else ''}); kx remote check {a.host} shows it once it reports")
+    from kx.remote import colab
+    r = colab.launch(_colab_host(a.host))
+    return Out(r, f"{a.host}: connected to {r['runtime']} ({(r['spec'] or {}).get('accelerator', '?')}"
+                  f"{', new runtime' if r['created'] else ''})")
 
 
 def cmd_release(a):
@@ -214,16 +194,15 @@ def register(cmd, group, action):
     s.add_argument("--python", help="an interpreter there with kx's and the project's packages (skips uv)")
     s.add_argument("--no-setup", action="store_true", help="only add it")
     s.add_argument("--force", action="store_true", help="add it although a host has that name")
-    s = action(g, "check", cmd_check, "can HOST run kx runs? (reach, tools, bubblewrap, disk, GPU; a mailbox's agent)")
+    s = action(g, "check", cmd_check, "can HOST run kx runs? (reach, tools, bubblewrap, disk, GPU)")
     s.add_argument("host")
     s = action(g, "setup", cmd_setup, "get HOST ready before the first run: kx, the data, the environment")
     s.add_argument("host")
-    s.add_argument("--notebook", metavar="PATH", help="a mailbox host: also write a Colab notebook (.ipynb) that runs its agent")
-    s = action(g, "login", cmd_login, "a host kx starts on Colab (launch: colab): sign in to the Colab API once")
+    s = action(g, "login", cmd_login, "a host kx starts on Colab (kind: colab): sign in to the Colab API once")
     s.add_argument("host")
-    s = action(g, "launch", cmd_launch, "a launch: colab host: get its Colab runtime and start its agent now")
+    s = action(g, "launch", cmd_launch, "a kind: colab host: get its Colab runtime and connect directly")
     s.add_argument("host")
-    s = action(g, "release", cmd_release, "a launch: colab host: delete its Colab runtime (runs on it are lost)")
+    s = action(g, "release", cmd_release, "a kind: colab host: delete its Colab runtime (runs on it are lost)")
     s.add_argument("host")
     s = action(g, "sync", cmd_sync, "copy remote runs back and record the ones that ended (one ended run: all its files)")
     s.add_argument("run", nargs="?")

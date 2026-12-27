@@ -4,57 +4,118 @@ A task waits on the person when a worker parks it on a kx command it may not run
 "kx submit r41 ... --yes"`) or on a question for them. The person settles it in one step: `kx approve T7` runs the
 command as them (without --yes it shows the command's own preview), `kx answer T7 TEXT` replies (to a command: it is
 not run, and why). Running the command by hand settles it too. Either way the task can go on: it waits on what
-follows (`submission:S12-brave-lynx`, scored on Kaggle) or on nothing (`answered: ...`), and kx status says so, with the worker
+follows (`submission:S12`, scored on Kaggle) or on nothing (`answered: ...`), and kx status says so, with the worker
 that can resume it.
 """
 
 from __future__ import annotations
 
+import argparse
 import shlex
+from dataclasses import dataclass
+from functools import cache
 
 from kx.board import tasks
+from kx.guard.gate import preview_argv
+from kx.ledger import refs
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, author, now
 
 ANSWERED = "answered:"  # waiting_on of a task the person settled: what follows is why it can go on
-# the commands a task may wait on that the person approves with `kx approve` (the verb's words)
-APPROVABLE = (("submit",), ("kernel", "push"), ("dataset", "push"), ("gc",), ("task", "merge"))
-STRIP = ("--yes", "-y", "--json")
+APPROVABLE = {("submit",): "runs", ("kernel", "push"): "runs", ("dataset", "push"): "runs",
+              ("gc",): "runs", ("task", "merge"): "tasks"}
 
 
-def command(on: str | None) -> list[str] | None:
-    """The kx command a task waits on, as argv without `kx`, --yes and --json, when it is one `kx approve` runs."""
+class _QuietParser(argparse.ArgumentParser):
+    """Parsing a saved request must never print help or exit the caller."""
+    def _print_message(self, message, file=None):
+        pass
+
+    def exit(self, status=0, message=None):
+        raise ValueError
+
+
+@cache
+def _parser():
+    from kx.cli.main import build_parser
+    return build_parser(_QuietParser)
+
+
+class _Word(str):
+    """Give each token its own identity, even when a message or filename equals the run label."""
+
+
+@dataclass
+class Approval:
+    words: tuple[str, ...]
+    args: argparse.Namespace
+    argv: list[str]  # original tokens for sharing, including confirmation flags
+    positions: list[int]  # only these positional arguments identify ledger objects
+    preview: list[str]  # no confirmation flags
+
+    @property
+    def entity(self):
+        return APPROVABLE[self.words]
+
+
+def parse(argv: list[str]) -> Approval | None:
+    """One grammar for the CLI, the approval preview, settlement and the Git representation."""
+    words = next((v for v in APPROVABLE if tuple(argv[:len(v)]) == v), None)
+    if not words:
+        return None
+    tokens = [_Word(s) for s in argv]
+    preview = preview_argv(argv)
+    try:
+        args = _parser().parse_args(tokens)
+        # An abbreviation or clustered flag must never turn a preview into confirmation.
+        if getattr(args, "yes", False) and _parser().parse_args(preview).yes:
+            return None
+    except (ValueError, argparse.ArgumentError):
+        return None
+    targets = args.runs if words == ("gc",) else [args.id if words == ("task", "merge") else args.run]
+    positions = [i for i, token in enumerate(tokens) if any(token is ref for ref in targets)]
+    if len(positions) != len(targets):
+        return None
+    return Approval(words, args, argv, positions, preview)
+
+
+def command(on: str | None) -> Approval | None:
     if not on or not on.startswith("kx "):
         return None
     try:
-        argv = [a for a in shlex.split(on)[1:] if a not in STRIP]
+        return parse(shlex.split(on)[1:])
     except ValueError:
         return None
-    return argv if verb(argv) else None
 
 
-def verb(argv: list[str]) -> tuple[str, ...] | None:
-    return next((v for v in APPROVABLE if tuple(argv[:len(v)]) == v and len(argv) > len(v)), None)
+def bind(store, on):
+    """Resolve qualified targets while their short names are unambiguous. Preserve every other argument."""
+    request = command(on)
+    if not request or not any("/" in request.argv[i] for i in request.positions):
+        return on
+    argv = request.argv
+    for i in request.positions:
+        if "/" in argv[i]:
+            argv[i] = refs.resolve(store, request.entity, argv[i])
+    return shlex.join(["kx", *argv])
 
 
-def describe(argv: list[str], asker: str | None = None) -> str:
-    """What a command asks the person, in words: "sonnet-1 asks to submit r0003 · why: ... · expects: ..."."""
-    words = verb(argv) or tuple(argv[:1])
-    rest = argv[len(words):]
-    opts, pos, i = {}, [], 0
-    while i < len(rest):
-        if rest[i].startswith("-") and i + 1 < len(rest) and not rest[i + 1].startswith("-"):
-            opts[rest[i]], i = rest[i + 1], i + 2
-        else:
-            if not rest[i].startswith("-"):
-                pos.append(rest[i])
-            i += 1
-    what = {("submit",): f"submit {' '.join(pos[:1])}", ("kernel", "push"): f"push the kernel of {' '.join(pos[:1])}",
-            ("dataset", "push"): f"push {' '.join(pos[1:2])} of {' '.join(pos[:1])} as a Kaggle dataset",
-            ("gc",): f"delete what {' '.join(pos) or 'discarded and failed runs'} made",
-            ("task", "merge"): f"merge {' '.join(pos[:1])}'s branch into the main checkout"}.get(words, " ".join(argv))
-    extra = [f"{k}: {opts[o]}" for o, k in (("--why", "why"), ("--expect", "expects")) if opts.get(o)]
-    return f"{asker or 'an agent'} asks to {what}" + "".join(f" · {e}" for e in extra)
+def describe(request: Approval, asker: str | None = None) -> str:
+    a = request.args
+    match request.words:
+        case ("submit",):
+            what = f"submit {a.run}"
+        case ("kernel", "push"):
+            what = f"push the kernel of {a.run}"
+        case ("dataset", "push"):
+            what = f"push {a.path} of {a.run} as a Kaggle dataset"
+        case ("gc",):
+            what = f"delete what {' '.join(a.runs) or 'discarded and failed runs'} made"
+        case ("task", "merge"):
+            what = f"merge {a.id}'s branch into the main checkout"
+    extra = "".join(f" · {label}: {value}" for opt, label in (("why", "why"), ("expect", "expects"))
+                    if (value := getattr(a, opt, None)))
+    return f"{asker or 'an agent'} asks to {what}{extra}"
 
 
 def asks_person(t: dict) -> bool:
@@ -76,14 +137,18 @@ def resumer(store: Store, task_id: str) -> str | None:
 
 def settle(store: Store, words: tuple[str, ...], run_id: str, outcome: str, then: str | None = None) -> list[str]:
     """The person did what waiting tasks asked of them (`words` on run_id, e.g. ("submit",) on r41): each task now
-    waits on `then` (what follows: submission:S12-brave-lynx) or can go on, with a note saying what was done."""
+    waits on `then` (what follows: submission:S12) or can go on, with a note saying what was done."""
+    from kx.ledger.reconcile import conflicted_tasks
+    blocked = conflicted_tasks(store)
     out = []
     for t in store.all("SELECT * FROM tasks WHERE status='waiting' AND waiting_on LIKE 'kx %'"):
-        argv = command(t["waiting_on"])
-        if not argv or verb(argv) != words:
+        if t["uid"] in blocked:
+            continue
+        request = command(t["waiting_on"])
+        if not request or request.words != words:
             continue
         try:
-            if store.resolve(argv[len(words)]) != run_id:
+            if store.resolve(request.args.run) != run_id:
                 continue
         except KxError:
             continue

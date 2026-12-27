@@ -1,8 +1,8 @@
-"""run.sh: what a remote run does on its host, ssh or mailbox alike. kx writes it into the run's job folder next to
+"""run.sh: what a remote run does on its host, SSH or Colab. kx writes it into the run's job folder next to
 the code (code.tar.gz, plus a probe's patch); it unpacks the code, makes or enters the project's environment, links
 the data, and runs the command, confined when the host has bubblewrap.
 
-On the host, under the host's dir (an ssh host's `dir:`, a mailbox agent's --dir):
+On the host, under the host's dir:
 
     kx/                          the kx sources (the run imports kx; with no ledger there it writes files instead)
     <slug>/data/<data version>/  the competition data (code/data links to it)
@@ -36,10 +36,11 @@ def env_spec(root: Path, sha: str, torch: str | None = None) -> tuple[str, bool,
     return "none" + (f"-{torch}" if torch else ""), False, None
 
 
-def run_sh(h, run_id: str, name: str, *, cmd: list[str], cwd: str, data_version: str | None, env: tuple,
+def run_sh(h, run_id: str, name: str, *, uid: str, permanent: str, cmd: list[str], cwd: str, data_version: str | None, env: tuple,
            timeout: float | None) -> str:
     """The job's run.sh; everything it prints lands in out/*.log. `env` is env_spec()'s answer."""
-    exports = {"KX_REMOTE": "1", "KX_RUN_ID": str(run_id), "KX_HOST": h.name, **{str(k): str(v) for k, v in h.env.items()}}
+    exports = {**{str(k): str(v) for k, v in h.env.items()}, "KX_REMOTE": "1", "KX_RUN_ID": str(run_id),
+               "KX_RUN_UID": uid, "KX_RUN_REF": permanent, "KX_HOST": h.name}
     lines = [
         "#!/usr/bin/env bash",
         f"# kx exec --on {h.name}: {name}",
@@ -82,7 +83,7 @@ def run_sh(h, run_id: str, name: str, *, cmd: list[str], cwd: str, data_version:
 
 def confine_lines(h, data_version: str | None) -> list[str]:
     """The command runs in bubblewrap when the host has it (and `confine:` is not false): everything read-only, the
-    home hidden (its logins, the mailbox's rclone config, other projects), writable only the run's dir, the data's
+    home hidden (its logins and other projects), writable only the run's dir, the data's
     derived/ caches, ~/.cache and a private /tmp. A bug in a run can then damage at most its own run."""
     if not h.confine:
         return ["SBX=()"]

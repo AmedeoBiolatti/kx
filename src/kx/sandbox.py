@@ -4,7 +4,7 @@ A machine's role (`~/.config/kx/machine.yaml`, `role:`; KX_ROLE overrides it):
 
     both        the default: one person works and runs here (as before)
     workspace   people and their agents think here; runs go to executors (`kx exec --on`, or `default_host:`)
-    executor    it runs jobs (an ssh host, a mailbox agent)
+    executor    it runs jobs (an SSH host or Colab runtime)
 
 The sandbox is bubblewrap (`bwrap`, no root needed): the whole filesystem read-only, writable only the competition
 (its repo and worktrees, its store), the agents' own state (~/.claude, ~/.codex), caches and kx's state; a private

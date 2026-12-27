@@ -1,5 +1,5 @@
-"""launch: colab hosts (kx.remote.colab) against a fake Colab: its REST API (runtime specs, runtimes, operations) and a
-Jupyter server whose kernel really runs the bootstrap cell, so the real agent takes the job through the fake mailbox."""
+"""Direct Colab hosts (kx.remote.colab) against a fake Colab: its REST API (runtime specs, runtimes, operations) and a
+Jupyter server whose kernel really runs the cells for file transfers and process control."""
 
 import base64
 import hashlib
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from kx.cli.main import main as kx_main
-from kx.remote import colab, hosts, mailbox
+from kx.remote import colab, hosts
 
 from conftest import commit, run_kx
 from test_remote import TRAIN
@@ -30,7 +30,6 @@ class FakeColab(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.home, self.runtimes, self.deleted, self.cells, self.procs, self.specs_eligible = home, {}, [], [], [], {"T4"}
         self.pings, self.proxy_gets, self.expire = 0, 0, "2099-01-01T00:00:00Z"
-        self.agents = []  # pids of the agents the cells started: in their own session, so a cell's end leaves them
 
     @property
     def base(self):
@@ -127,12 +126,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         def run(code, parent):
             env = dict(os.environ, HOME=str(self.server.home))
-            p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+            p = subprocess.Popen([sys.executable, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, env=env)
+            p.stdin.write(code)
+            p.stdin.close()
             self.server.procs.append(p)
             try:
                 for line in p.stdout:
-                    if line.startswith(colab.STARTED):
-                        self.server.agents.append(int(line.split()[1]))
                     send(parent, "stream", {"name": "stdout", "text": line})
                 p.wait()
                 send(parent, "status", {"execution_state": "idle"})
@@ -185,16 +185,14 @@ def fake_colab(tmp_path, monkeypatch):
     for p in srv.procs:
         p.terminate()
         p.wait(10)
-    for pid in srv.agents:  # what deleting the runtime does on Colab: nothing of it goes on polling the mailbox
-        try:
-            os.kill(pid, 15)
-        except OSError:
-            pass
     srv.shutdown()
 
 
 @pytest.fixture
 def cbox(comp, tmp_path, monkeypatch):
+    monkeypatch.delenv("KX_COLAB_CLIENT_ID", raising=False)
+    monkeypatch.delenv("KX_COLAB_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("KX_COLAB_CLIENT_FILE", str(tmp_path / "no-client.json"))
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "rclone").write_text(f"#!/bin/sh\nexec {sys.executable} {Path(__file__).parent / 'fake_rclone.py'} \"$@\"\n")
@@ -202,47 +200,48 @@ def cbox(comp, tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_RCLONE_ROOT", str(tmp_path / "cloud"))
     monkeypatch.setattr(hosts.Transport, "POLL_S", (0.1,))
-    monkeypatch.setattr(mailbox.Transport, "POLL_S", (0.1,))
     far = tmp_path / "far"
     with open(comp / "comp.yaml", "a") as f:
-        f.write(f"hosts:\n  cb: {{kind: mailbox, mailbox: 'fake:kx', launch: colab, accelerator: T4, python: {sys.executable}, "
+        f.write(f"hosts:\n  cb: {{kind: colab, oauth: fake, accelerator: T4, python: {sys.executable}, "
                 f"dir: {far}}}\n")
     (comp / "train.py").write_text(TRAIN)
     commit(comp, "train")
     return far
 
 
-def test_a_run_gets_a_colab_runtime_its_agent_and_gives_it_back(cbox, fake_colab, comp, capsys):
+def test_a_run_uses_the_proxy_without_copying_credentials_and_releases_it(cbox, fake_colab, comp, capsys):
     code = kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"])
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["exit"] == 0
     assert fake_colab.deleted == ["kx-cb"] and not fake_colab.runtimes  # released once the last run ended
-    (cell,) = fake_colab.cells
-    assert "client_id = fake-client" in cell and "--idle-exit" in cell and "fake:kx/_kx/kx.tar.gz" in cell
-    conf = fake_colab.home / ".config/rclone/rclone.conf"
-    assert conf.read_text().startswith("[fake]") and oct(conf.stat().st_mode & 0o777) == "0o600"
-    assert (cbox / "agent.log").exists()
+    assert all("fake-secret" not in c and "fake-refresh" not in c and "agent.py" not in c for c in fake_colab.cells)
+    assert not (fake_colab.home / ".config/rclone/rclone.conf").exists()
+    assert not (cbox.parent / "cloud").exists()
+    code, shown = run_kx("show", out["run"], capsys=capsys)
+    assert shown["scores"][0]["value"] == 0.8 and shown["remote"]["host_copy"] == "removed"
+    assert (Path(shown["dir"]) / "submission.csv").exists()
 
 
-def test_a_second_run_reuses_the_runtime_and_agent_while_they_are_up(cbox, fake_colab, comp, capsys):
-    run_kx("remote", "launch", "cb", capsys=capsys)
+def test_a_second_run_reuses_the_runtime_while_it_is_up(cbox, fake_colab, comp, capsys):
+    assert run_kx("remote", "launch", "cb", capsys=capsys)[1]["created"]
+    assert not run_kx("remote", "launch", "cb", capsys=capsys)[1]["created"]
     assert kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"]) == 0
-    assert len(fake_colab.cells) == 1  # the runtime was up and its agent reporting: no second bootstrap
+    assert fake_colab.deleted == ["kx-cb"]
 
 
 def test_a_run_right_after_a_release_gets_a_new_runtime(cbox, fake_colab, comp, capsys):
     assert kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"]) == 0  # ends: runtime released
     capsys.readouterr()
     assert fake_colab.deleted == ["kx-cb"]
-    assert kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"]) == 0  # the old heartbeat is still fresh
-    assert len(fake_colab.cells) == 2 and fake_colab.deleted == ["kx-cb", "kx-cb"]
+    assert kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"]) == 0
+    assert fake_colab.deleted == ["kx-cb", "kx-cb"]
 
 
-def test_no_eligible_accelerator_leaves_the_job_waiting_and_says_why(cbox, fake_colab, comp, capsys):
+def test_no_eligible_accelerator_fails_the_job_with_an_explanation(cbox, fake_colab, comp, capsys):
     fake_colab.specs_eligible = {"A100"}
     code = kx_main(["exec", "--json", "--on", "cb", "--detach", "--", "python", "train.py"])
-    err = capsys.readouterr().err
-    assert code == 0 and "no eligible Colab runtime with accelerator T4" in err and "kx remote launch cb" in err
+    err = json.loads(capsys.readouterr().out)
+    assert code == 1 and "no eligible Colab runtime with accelerator T4" in err["error"]
     assert not fake_colab.runtimes and not fake_colab.cells
 
 
@@ -255,6 +254,23 @@ def test_launch_and_release_by_hand(cbox, fake_colab, comp, capsys):
     assert code == 0 and not r["released"]
 
 
+def test_old_host_configuration_needs_no_queue_or_file_edits(comp, capsys):
+    with open(comp / "comp.yaml", "a") as f:
+        f.write("hosts:\n"
+                "  old: {kind: mailbox, mailbox: drive:kx}\n"
+                "  gpu: {kind: mailbox, mailbox: drive:kx, launch: colab, accelerator: T4}\n"
+                "  box: {ssh: user@example.org}\n")
+    from kx.ledger import config
+    from kx.remote import jupyter
+    original = (comp / "comp.yaml").read_bytes()
+    gpu = hosts.get("gpu", config.load())
+    assert gpu.kind == "colab" and gpu.oauth == "drive" and isinstance(gpu.transport, jupyter.Transport)
+    assert hosts.get("box", config.load()).kind == "ssh"
+    code, error = run_kx("remote", "check", "old", capsys=capsys)
+    assert code == 1 and "retired" in error["error"] and "independent clone" in error["fix"]
+    assert (comp / "comp.yaml").read_bytes() == original
+
+
 def test_launch_is_refused_for_other_hosts_and_bad_options(comp, capsys, tmp_path):
     with open(comp / "comp.yaml", "a") as f:
         f.write(f"hosts:\n  box: {{local: true, dir: {tmp_path / 'box'}}}\n")
@@ -262,7 +278,7 @@ def test_launch_is_refused_for_other_hosts_and_bad_options(comp, capsys, tmp_pat
     assert code != 0
     (comp / "comp.yaml").write_text((comp / "comp.yaml").read_text().replace("local: true", "local: true, launch: colab"))
     code, _ = run_kx("remote", "list", capsys=capsys)
-    assert code != 0 and "launch must be colab, on a mailbox host" in capsys.readouterr().err + str(_)
+    assert code != 0 and "unknown option" in str(_)
 
 
 def test_the_websocket_client_round_trips_long_messages(fake_colab):
@@ -305,3 +321,61 @@ def test_the_keeper_releases_an_idle_runtime_and_reconnects_before_the_token_exp
     assert _wait(lambda: "releasing the runtime" in log.read_text())
 
 
+
+def test_direct_transfer_multiple_chunks_in_both_directions(cbox, fake_colab, comp, capsys, monkeypatch):
+    from kx.remote import jupyter
+    import kx
+    monkeypatch.setattr(jupyter, "CHUNK", 64 * 1024)
+    d = kx.data_dir() / "features"
+    d.mkdir()
+    original = os.urandom(245678)
+    (d / "a.bin").write_bytes(original)
+    (comp / "large.py").write_text("""
+import kx
+r = kx.current_run()
+r.artifact("model.pt").write_bytes((kx.data_dir() / "features/a.bin").read_bytes()[::-1])
+r.artifact("ids").write_text(r.uid + " " + r.permanent)
+""")
+    commit(comp, "roundtrip")
+    assert kx_main(["exec", "--json", "--on", "cb", "--needs", "features", "--", "python", "large.py"]) == 0
+    capsys.readouterr()
+    code, r = run_kx("show", "r1", capsys=capsys)
+    assert code == 0
+    assert (Path(r["dir"]) / "model.pt").read_bytes() == original[::-1]
+    assert (Path(r["dir"]) / "ids").read_text() == r["uid"] + " " + r["permanent"]
+    assert fake_colab.deleted == ["kx-cb"] and not list(fake_colab.home.glob(".kx-transfer-*"))
+
+
+def test_prelaunch_failure_releases_an_unused_runtime(cbox, fake_colab, capsys, monkeypatch):
+    from kx.remote import execute
+    from kx.ledger.config import KxError
+
+    def fail(*args):
+        raise KxError("cannot transfer data")
+    monkeypatch.setattr(execute, "ship_data", fail)
+    code = kx_main(["exec", "--json", "--on", "cb", "--", "python", "train.py"])
+    assert code == 1 and "cannot transfer" in capsys.readouterr().out
+    assert fake_colab.deleted == ["kx-cb"] and not list(cbox.glob("*/runs/*"))
+    assert run_kx("show", "r1", capsys=capsys)[1]["status"] == "failed"
+
+
+def test_detached_runtime_disappeared_before_sync(cbox, fake_colab, capsys):
+    assert kx_main(["exec", "--json", "--detach", "--on", "cb", "--", "true"]) == 0
+    capsys.readouterr()
+    fake_colab.runtimes.clear()
+    code, items = run_kx("remote", "sync", capsys=capsys)
+    assert code == 0 and items[0]["state"] == "failed"
+    code, r = run_kx("show", "r1", capsys=capsys)
+    assert code == 0 and "lost" in r["error"] and r["remote"]["host_copy"] == "lost"
+
+
+def test_colab_kept_until_everything_back(cbox, fake_colab, capsys, monkeypatch):
+    from kx.remote import execute
+    with monkeypatch.context() as m:
+        m.setattr(execute, "_whole_here", lambda *args: False)
+        assert kx_main(["exec", "--json", "--on", "cb", "--", "true"]) == 0
+        capsys.readouterr()
+        assert fake_colab.runtimes and not fake_colab.deleted
+    code, items = run_kx("remote", "sync", "r1", capsys=capsys)
+    assert code == 0 and items[0]["complete"]
+    assert fake_colab.deleted == ["kx-cb"]

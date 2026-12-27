@@ -1,20 +1,6 @@
-"""Colab runtimes kx starts itself: a mailbox host with `launch: colab`.
-
-    colab: {kind: mailbox, mailbox: gdrive:kx, launch: colab, accelerator: T4, gpus: 1, torch: cu126}
-
-Runs go through the mailbox as on any mailbox host (kx.remote.mailbox, kx.remote.agent). What `launch: colab` adds:
-when kx leaves a job and no agent for the host has reported lately, it gets a runtime from the Colab API
-(https://developers.google.com/colab/api/reference/rest: runtimes.create with an eligible runtime spec), opens a
-Jupyter kernel on it through the runtime's proxy (X-Colab-Runtime-Proxy-Token) and runs one cell there: the mailbox
-remote's rclone config (sent from here, over TLS, to your own runtime), the kx sources from the mailbox, and the
-agent with --idle-exit. The cell keeps the kernel busy while the agent runs. Once the last run on the host has ended
-and no job waits, kx deletes the runtime (kx remote release HOST does it by hand); the agent's --idle-exit is the
-backstop.
-
-The Google login is the mailbox remote's own Google app (its client_id and client_secret in the rclone config): the
-same app as the Drive mailbox, with the Colab API enabled in its Cloud project. `kx remote login HOST` asks for the
-https://www.googleapis.com/auth/colaboratory scope once (a browser on this machine) and keeps the refresh token in
-~/.config/kx/colab-token.json (0600). Standard library only, like the rest of kx.remote.
+"""Direct Colab runtimes. kx manages the runtime and a Jupyter connection through its authenticated proxy.
+The Google login and optional rclone OAuth client stay on the workspace. kx.remote.jupyter moves the files and
+runs the job directly. A detached job leaves its runtime up until its results have been collected.
 """
 
 from __future__ import annotations
@@ -44,40 +30,45 @@ API = os.environ.get("KX_COLAB_API", "https://colaboratory.googleapis.com")
 AUTH_URL = os.environ.get("KX_COLAB_AUTH_URL", "https://accounts.google.com/o/oauth2/v2/auth")
 TOKEN_URL = os.environ.get("KX_COLAB_TOKEN_URL", "https://oauth2.googleapis.com/token")
 TOKEN_FILE = Path(os.environ.get("KX_COLAB_TOKEN_FILE", "~/.config/kx/colab-token.json")).expanduser()
-IDLE_EXIT_S = 900          # the agent on a runtime kx started stops once no run has gone on for this long
-STARTED = "kx-agent-started"
-
-
-def _remote(h) -> str:
-    if not h.mailbox or ":" not in h.mailbox:
-        raise KxError(f"{h.name}: launch: colab needs an rclone remote mailbox (REMOTE:PATH)", fix="mailbox: gdrive:kx")
-    return h.mailbox.split(":", 1)[0]
-
-
-def rclone_section(h) -> str:
-    """The mailbox remote's rclone config section, as `rclone config show REMOTE` prints it."""
-    p = subprocess.run(["rclone", "config", "show", _remote(h)], capture_output=True, text=True, timeout=60)
-    if p.returncode != 0 or not p.stdout.strip():
-        raise KxError(f"{h.name}: no rclone remote {_remote(h)!r} here", fix=f"rclone config  (the remote of {h.mailbox})")
-    return p.stdout
 
 
 def oauth_client(h) -> tuple[str, str]:
-    conf = dict(line.split(" = ", 1) for line in rclone_section(h).splitlines() if " = " in line)
-    if not conf.get("client_id") or not conf.get("client_secret"):
-        raise KxError(f"{h.name}: the rclone remote {_remote(h)} has no client_id/client_secret of its own",
-                      fix="give rclone your own Google app (rclone docs: 'Making your own client_id') and enable the "
-                          "Colab API in its Cloud project")
-    return conf["client_id"], conf["client_secret"]
+    """Google installed-app credentials, supplied locally or reused from a named rclone profile."""
+    cid, secret = os.environ.get("KX_COLAB_CLIENT_ID"), os.environ.get("KX_COLAB_CLIENT_SECRET")
+    if cid and secret:
+        return cid, secret
+    path = Path(os.environ.get("KX_COLAB_CLIENT_FILE", "~/.config/kx/colab-client.json")).expanduser()
+    if path.exists():
+        try:
+            raw = json.loads(path.read_text())
+            conf = raw.get("installed", raw)
+            return conf["client_id"], conf["client_secret"]
+        except (OSError, KeyError, ValueError, TypeError, AttributeError):
+            raise KxError(f"invalid Google OAuth desktop client file: {path}") from None
+    if h.oauth and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", h.oauth):
+        try:
+            p = subprocess.run(["rclone", "config", "show", h.oauth], capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise KxError(f"cannot read OAuth client {h.oauth}: {e}") from None
+        conf = dict(line.split(" = ", 1) for line in p.stdout.splitlines() if " = " in line)
+        if p.returncode == 0 and conf.get("client_id") and conf.get("client_secret"):
+            return conf["client_id"], conf["client_secret"]
+    raise KxError(f"{h.name}: missing Google OAuth desktop client",
+                  fix=f"save the client JSON in {path} or set oauth: NAME to reuse an rclone app")
 
 
 def _post_form(url: str, data: dict) -> dict:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, urllib.parse.urlencode(data).encode()), timeout=60) as r:
-            return json.load(r)
+            token = json.load(r)
+            if not isinstance(token, dict) or not token.get("access_token"):
+                raise ValueError("missing access token")
+            return token
     except urllib.error.HTTPError as e:
         raise KxError(f"Google sign-in: {e.code} {e.read().decode(errors='replace')[:400]}",
                       fix="kx remote login HOST") from None
+    except (OSError, ValueError) as e:
+        raise KxError(f"Google sign-in failed: {e}", fix="check the connection and try again") from None
 
 
 def login(h, show=print) -> dict:
@@ -110,7 +101,7 @@ def login(h, show=print) -> dict:
                                      grant_type="authorization_code", code_verifier=verifier))
     if SCOPE not in (tok.get("scope") or "").split() or not tok.get("refresh_token"):
         raise KxError(f"Google did not grant {SCOPE} (granted: {tok.get('scope')!r})",
-                      fix="enable the Colab API in the Cloud project of the rclone app, then kx remote login HOST")
+                      fix="enable the Colab API in the Cloud project of the OAuth app, then kx remote login HOST")
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.write_text(json.dumps({"client_id": cid, "refresh_token": tok["refresh_token"], "scope": tok["scope"]}))
     TOKEN_FILE.chmod(0o600)
@@ -133,7 +124,7 @@ class Api:
         except (OSError, ValueError):
             saved = {}
         if not saved.get("refresh_token") or saved.get("client_id", cid) != cid:
-            raise KxError(f"{self.h.name}: not signed in to Colab with the app of {self.h.mailbox}",
+            raise KxError(f"{self.h.name}: not signed in to Colab with this OAuth client",
                           fix=f"kx remote login {self.h.name}")
         tok = _post_form(TOKEN_URL, dict(refresh_token=saved["refresh_token"], client_id=cid, client_secret=csec,
                                          grant_type="refresh_token"))
@@ -155,8 +146,13 @@ class Api:
             except (ValueError, KeyError, TypeError):
                 pass
             raise KxError(f"Colab API {method} {path}: {e.code} {str(detail)[:600]}",
-                          fix="is the Colab API enabled in the rclone app's Cloud project?" if e.code == 403 else None) from None
-        return json.loads(text) if text.strip() else {}
+                          fix="is the Colab API enabled in the OAuth app's Cloud project?" if e.code == 403 else None) from None
+        except OSError as e:
+            raise KxError(f"Colab API {method} {path}: {e}") from None
+        try:
+            return json.loads(text) if text.strip() else {}
+        except ValueError:
+            raise KxError(f"Colab API {method} {path}: invalid response") from None
 
     def specs(self) -> list[dict]:
         return self.call("GET", "v1beta/runtimespecs").get("runtimeSpecs", [])
@@ -273,21 +269,32 @@ class WebSocket:
         self.sock.close()
 
 
-def execute(conn: dict, code: str, until: str | None = None, timeout: float = 900) -> str:
-    """Run code in a new kernel on the runtime; return its output once `until` appears in it (the cell goes on) or
-    once the cell has finished."""
+def kernel(conn):
+    """Reuse the control kernel on this kx runtime. A poll or chunk never creates a new kernel."""
     base = conn["url"].rstrip("/")
     headers = {"X-Colab-Runtime-Proxy-Token": conn["token"], "X-Colab-Client-Agent": "kx"}
-    req = urllib.request.Request(f"{base}/api/kernels", data=b"{}", method="POST",
-                                 headers=headers | {"Content-Type": "application/json"})
     try:
+        req = urllib.request.Request(f"{base}/api/kernels", headers=headers)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            existing = json.load(r)
+        if existing:
+            return existing[0]["id"]
+        req = urllib.request.Request(f"{base}/api/kernels", data=b"{}", method="POST",
+                                     headers=headers | {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=120) as r:
-            kernel = json.load(r)["id"]
-    except urllib.error.HTTPError as e:
-        raise KxError(f"the runtime refused a kernel: {e.code} {e.read().decode(errors='replace')[:300]}") from None
+            return json.load(r)["id"]
+    except (OSError, KeyError, ValueError) as e:
+        raise KxError(f"could not open a kernel on the Colab runtime: {e}") from None
+
+
+def execute(conn: dict, code: str, timeout: float = 900) -> str:
+    """Execute a cell without adding its contents to notebook history. Return only this request's output."""
+    base = conn["url"].rstrip("/")
+    headers = {"X-Colab-Runtime-Proxy-Token": conn["token"], "X-Colab-Client-Agent": "kx"}
+    kid = conn.get("kernel") or kernel(conn)
     session, msg_id = uuid.uuid4().hex, uuid.uuid4().hex
     ws = WebSocket(base.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
-                   + f"/api/kernels/{kernel}/channels?session_id={session}", headers)
+                   + f"/api/kernels/{kid}/channels?session_id={session}", headers, timeout=timeout)
     ws.send(json.dumps({"header": {"msg_id": msg_id, "username": "kx", "session": session, "msg_type": "execute_request",
                                    "version": "5.3", "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
                         "parent_header": {}, "metadata": {}, "channel": "shell",
@@ -305,8 +312,6 @@ def execute(conn: dict, code: str, until: str | None = None, timeout: float = 90
             kind, content = m.get("msg_type") or m.get("header", {}).get("msg_type"), m.get("content") or {}
             if kind == "stream":
                 out.append(content.get("text", ""))
-                if until and until in "".join(out):
-                    return "".join(out)
             elif kind == "error":
                 raise KxError(f"the cell on the runtime failed: {content.get('ename')}: {content.get('evalue')}\n"
                               + "".join(out)[-1500:])
@@ -317,47 +322,22 @@ def execute(conn: dict, code: str, until: str | None = None, timeout: float = 90
         ws.close()
 
 
-def bootstrap(h, conf: str, kx_tar: str) -> str:
-    """The cell that makes the runtime a mailbox host: rclone config, rclone, the kx sources, the agent."""
-    d = h.dir if h.dir.startswith(("/", "~")) else f"~/{h.dir}"
-    return "\n".join([
-        "import pathlib, shutil, subprocess, sys",
-        "conf = pathlib.Path.home() / '.config/rclone/rclone.conf'",
-        "conf.parent.mkdir(parents=True, exist_ok=True)",
-        f"conf.write_text({conf!r}); conf.chmod(0o600)",
-        "if shutil.which('rclone') is None:",
-        "    subprocess.run('curl -fsSL https://rclone.org/install.sh | bash', shell=True, check=True,",
-        "                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)",
-        f"d = pathlib.Path({d!r}).expanduser(); (d / 'kx').mkdir(parents=True, exist_ok=True)",
-        f"subprocess.run(['bash', '-c', 'rclone cat \"$0\" | tar -xz -C \"$1\"', {kx_tar!r}, str(d / 'kx')], check=True)",
-        "log = open(d / 'agent.log', 'ab')",
-        f"p = subprocess.Popen([sys.executable, '-u', str(d / 'kx/src/kx/remote/agent.py'), {h.name!r}, '--mailbox', "
-        f"{h.mailbox!r}, '--dir', str(d), '--idle-exit', '{IDLE_EXIT_S}'], stdout=log, stderr=subprocess.STDOUT, "
-        "start_new_session=True)",
-        f"print({STARTED!r}, p.pid, flush=True)",
-        "p.wait()  # the kernel stays busy while the agent runs",
-        "print('kx-agent-ended', p.returncode, flush=True)"])
-
-
-def _first_report(h, since: float, timeout: float = 300):
-    from datetime import datetime
-    from kx.remote import mailbox
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        beat = mailbox.heartbeat(h.mailbox, h.name) or {}
-        try:
-            if datetime.fromisoformat(str(beat.get("at")).replace("Z", "+00:00")).timestamp() >= since - 1:
-                return beat
-        except ValueError:
-            pass
-        time.sleep(2)
-    raise KxError(f"{h.name}: the agent started on Colab but has not reported after {timeout:g} s",
-                  fix="its log is agent.log in the host's dir on the runtime; kx remote release HOST, then try again")
+def check(h):
+    """Check access and accelerator eligibility without starting a billable runtime."""
+    try:
+        api = Api(h)
+        accelerator = (h.accelerator or "T4").upper()
+        eligible = any(x.get("eligible") and x["key"].get("accelerator", "").upper() == accelerator for x in api.specs())
+        runtime = api.runtime(f"runtimes/{runtime_id(h)}")
+        return [{"ok": eligible or bool(runtime), "check": f"Colab {accelerator} · " +
+                 ("runtime up" if runtime else "eligible" if eligible else "currently unavailable"),
+                 "fix": None if eligible or runtime else "pick an eligible accelerator"}]
+    except (OSError, KxError) as e:
+        return [{"ok": False, "check": str(e), "fix": getattr(e, "fix", None) or f"kx remote login {h.name}"}]
 
 
 def launch(h) -> dict:
-    """Get the host's runtime (an existing one, or a new one) and start its agent there."""
-    from kx.remote.agent import join
+    """Get an existing runtime or create one and connect through its proxy."""
     api = Api(h)
     name = f"runtimes/{runtime_id(h)}"
     rt = api.runtime(name)
@@ -365,33 +345,18 @@ def launch(h) -> dict:
     if created:
         print(f"kx: {h.name}: asking Colab for a {h.accelerator or 'T4'} runtime", file=sys.stderr)
         rt = api.create(runtime_id(h), h.accelerator or "T4")
-    rt = api.runtime(rt.get("name", name)) or rt  # a fresh proxy token
-    conn = rt.get("connectionInfo") or {}
-    if not conn.get("url") or not conn.get("token"):
-        raise KxError(f"{h.name}: the Colab runtime {rt.get('name')} has no connection info yet")
-    began = time.time()
-    out = execute(conn, bootstrap(h, rclone_section(h), join(h.mailbox, "_kx", "kx.tar.gz")), until=STARTED)
-    if STARTED not in out:  # the cell ended before the agent started: say why instead of waiting for a report
-        raise KxError(f"{h.name}: the bootstrap cell on {rt.get('name')} ended without starting the agent:\n{out[-1500:]}")
-    _first_report(h, began)  # a run queued right after must see this agent, not start a second one
-    keeper = start_keepalive(h)
-    print(f"kx: {h.name}: agent started on Colab runtime {rt.get('name')}; this machine keeps it connected "
-          f"(pid {keeper}, log {_keeper_files(h)[1]})", file=sys.stderr)
-    return {"host": h.name, "runtime": rt.get("name"), "created": created, "spec": rt.get("runtimeSpec"),
-            "agent": out.strip().splitlines()[-1] if out.strip() else None}
-
-
-def ensure(h) -> dict | None:
-    """Start the host's agent on Colab unless its runtime is up and its agent has reported lately (a heartbeat alone
-    is not enough: it outlives a runtime kx has just released by up to mailbox.AGENT_STALE_S)."""
-    from kx.remote import mailbox
-    from kx.ledger.store import age_s
-    beat = mailbox.heartbeat(h.mailbox, h.name)
-    fresh = beat is not None and (age_s(beat.get("at")) or 1e9) <= mailbox.AGENT_STALE_S
-    if fresh and Api(h).runtime(f"runtimes/{runtime_id(h)}") is not None:
-        start_keepalive(h)  # if the one keeping it connected is gone (this machine restarted, say)
-        return None
-    return launch(h)
+    try:
+        rt = api.runtime(rt.get("name", name)) or rt
+        conn = rt.get("connectionInfo") or {}
+        if not conn.get("url") or not conn.get("token"):
+            raise KxError(f"{h.name}: no Colab proxy connection available")
+        kernel(conn)
+        start_keepalive(h)
+    except BaseException:
+        if created:
+            api.delete(name)
+        raise
+    return {"host": h.name, "runtime": rt.get("name"), "created": created, "spec": rt.get("runtimeSpec")}
 
 
 def release(h) -> bool:
@@ -404,7 +369,7 @@ def release(h) -> bool:
 # enough, so the run on it dies with it. While the host has runs, a detached process here holds a kernel websocket
 # open as a browser tab or the VS Code extension would, answers its pings, polls the runtime through its proxy, and
 # reconnects with a fresh proxy token before the old one expires. It releases the runtime itself once the host has
-# had nothing to run for KEEP_IDLE_S (or its agent has not reported for that long), and ends when the runtime is gone.
+# been idle for KEEP_IDLE_S. Uncollected outputs keep the runtime in use.
 KEEP_EVERY_S = float(os.environ.get("KX_COLAB_KEEP_EVERY_S", 30))
 KEEP_IDLE_S = float(os.environ.get("KX_COLAB_KEEP_IDLE_S", 600))
 
@@ -443,18 +408,12 @@ def start_keepalive(h) -> int:
     return p.pid
 
 
-def _host_idle(h) -> bool:
-    """Nothing to run: the agent reports no runs and no job waits (or the agent has stopped reporting)."""
-    from kx.remote import mailbox
-    from kx.remote.agent import join
-    from kx.ledger.store import age_s
-    beat = mailbox.heartbeat(h.mailbox, h.name)
-    if beat is None or (age_s(beat.get("at")) or 1e9) > mailbox.AGENT_STALE_S:
-        return True
-    if beat.get("running"):
-        return False
-    jobs = mailbox.rclone("lsf", "--dirs-only", join(h.mailbox, "_hosts", h.name, "jobs"), check=False, timeout=120)
-    return not (jobs.returncode == 0 and jobs.stdout.strip())
+def idle(h) -> bool:
+    """A runtime may be shared by several competitions and workspaces. Only release after the last copy-back."""
+    import shlex
+    path = shlex.quote(h.dir)
+    p = h.transport.run(f'for d in {path}/*/runs/r*; do if [ -d "$d" ]; then echo busy; exit; fi; done; echo idle')
+    return p.stdout.strip() == "idle"
 
 
 def _expires(conn: dict) -> float:
@@ -481,7 +440,7 @@ class _Connection:
                             + f"/api/kernels/{kernels[0]['id']}/channels?session_id={self.session}", self.headers, timeout=20)
 
     def touch(self, wait: float = 5):
-        """A kernel_info_request on the control channel (answered even while the bootstrap cell runs), the pending
+        """A kernel_info_request on the control channel (answered even during a long cell), the pending
         messages read (pings answered), and the proxy polled."""
         self.ws.send(json.dumps({"header": {"msg_id": uuid.uuid4().hex, "username": "kx", "session": self.session,
                                             "msg_type": "kernel_info_request", "version": "5.3",
@@ -515,7 +474,7 @@ def keepalive(h, every: float = KEEP_EVERY_S, idle_s: float = KEEP_IDLE_S) -> in
                 if rt is None:
                     say("the runtime is gone: done")
                     return 0
-                if _host_idle(h):
+                if idle(h):
                     idle_since = idle_since or time.monotonic()
                     if time.monotonic() - idle_since >= idle_s:
                         say(f"nothing to run for {idle_s:g} s: releasing the runtime")

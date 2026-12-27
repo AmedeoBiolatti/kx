@@ -228,7 +228,7 @@ def ranking(store: Store, pid: str, limit: int | None = None, include_discarded:
     order = "DESC" if p["direction"] == "max" else "ASC"
     hide = "" if include_discarded else " AND r.id NOT IN (SELECT run_id FROM tags WHERE tag='discarded')"
     sql = (f"SELECT r.*, s.value, s.se, s.n, s.breakdown, s.protocol_id FROM scores s JOIN runs r ON r.id=s.run_id "
-           f"WHERE s.protocol_id=? AND r.status='done'{hide} ORDER BY s.value {order}, r.n, r.id")
+           f"WHERE s.protocol_id=? AND r.status='done'{hide} ORDER BY s.value {order}, r.created, r.origin, r.origin_id, r.uid")
     rows = store.all(sql + (" LIMIT ?" if limit else ""), (pid, limit) if limit else (pid,))
     return rows
 

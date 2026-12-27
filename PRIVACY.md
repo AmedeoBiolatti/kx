@@ -1,18 +1,31 @@
 # Privacy policy
 
-kx is a personal command-line tool for Kaggle competitions (this repository). Some setups use it with Google Drive,
-through rclone and a Google OAuth app (shown as "kx rclone" on Google's sign-in page), as a shared folder between
-machines.
+kx is a command-line tool for Kaggle work. It has no hosted collection service, analytics or tracking.
+The local store holds the ledger and files. Actions you choose can send information to other services.
 
-What that app can do, and does:
+- **Git.** `kx push` publishes competition records to `kx/log` on your Git remote. They include commands,
+  run configuration and environment details, author and machine names, scores, notes, tasks, findings,
+  submissions, budget use and file manifests. Anyone with repository access may read the history.
+  Corrections append new records. Prior versions remain in Git. Use a private repo and keep secrets out of
+  recorded fields.
+- **File storage.** `kx pin` records your selection locally. With shared storage configured, `kx push` uploads
+  selected files, finished runs' logs, progress, curves, logged tables and copies of submitted files.
+  Use `kx push --no-files` to skip all file uploads and leave new pins local. Check file contents, permissions and competition
+  rules before sharing. The destination controls access. Deleting a local copy leaves the shared copy in place.
+- **Google Drive.** You can configure rclone with your own Google app, including the app shown as
+  “kx rclone” on Google's sign-in page. Its intended scope is `drive.file`. The app uses the files it creates
+  for sharing between your machines. rclone keeps its sign-in token in your local configuration.
+  Your own remote may have a different scope. kx uses the configured remote to copy files in both directions.
+- **Existing v3 shares.** Until a project's first Git history exchange, `kx sync` can still transfer logs and
+  run records through the `share` folder configured on that machine.
+- **Execution hosts.** SSH and Colab receive the job, code, any probe patch, environment instructions, data
+  and selected inputs. kx brings results back to the workspace. A Colab connection uses a separate Google OAuth
+  login for the Colab API. The refresh token stays in the local kx configuration. The runtime receives no
+  rclone configuration from kx. Treat any variables you add to a host's `env` as visible to that host.
+- **Other services.** Kaggle actions use your Kaggle credentials. Configured workers use their harness providers.
+  If enabled, ntfy receives notice text, which can include task, run or submission names and pending requests.
 
-- **Access:** only the `drive.file` scope: the files and folders the app itself creates in the signed-in user's own
-  Google Drive (a `kx` folder). It cannot see, read or change any other file in that Drive.
-- **Data:** what kx puts there is the user's own work (code archives, competition data, run outputs) and is
-  exchanged only between that user's own machines. Nothing is collected, sold, shared with third parties, or sent
-  anywhere else; there is no server, analytics or tracking.
-- **Credentials:** the sign-in token stays in rclone's configuration file on the user's own machines.
-- **Revoking:** remove the app at https://myaccount.google.com/permissions; the files it made stay in the user's
-  Drive, under their control.
+You can revoke a Google app in [Google account permissions](https://myaccount.google.com/permissions).
+Existing files in your Drive remain under your control. Manage access to the repo and other destinations separately.
 
-Questions: open an issue at https://github.com/AmedeoBiolatti/kx/issues.
+For questions, [open an issue](https://github.com/AmedeoBiolatti/kx/issues).

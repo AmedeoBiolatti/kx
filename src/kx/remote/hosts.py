@@ -1,5 +1,5 @@
 """Remote hosts: where they are configured, and the transport that reaches them (ssh, or `local` for a directory on
-this machine, which tests use; a mailbox host has its own, kx.remote.mailbox). Every remote operation goes through
+this machine, which tests use; Colab uses the Jupyter proxy). Every remote operation goes through
 a Transport: run a bash script there, copy files with rsync.
 
 ~/.config/kx/hosts.yaml (machine-wide), overridden per competition by comp.yaml `hosts:`:
@@ -13,19 +13,16 @@ a Transport: run a bash script there, copy files with rsync.
     oldlaptop:
       ssh: me@oldlaptop
       torch: cu126                  # the lock's torch version, from download.pytorch.org/whl/cu126 (Maxwell..Volta GPUs)
-    farbox:
-      kind: mailbox                 # unreachable from here: a kx agent there takes runs from shared storage
-      mailbox: gdrive:kx            # an rclone remote:path both machines reach (kx.remote.mailbox)
     colab:
-      kind: mailbox
-      mailbox: gdrive:kx
-      launch: colab                 # kx gets a Colab runtime and starts the agent there itself (kx.remote.colab)
+      kind: colab
+      oauth: gdrive                 # optional rclone name for reading a Google OAuth client locally
       accelerator: T4
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -49,7 +46,7 @@ SSH_OPTS = ["-o", "BatchMode=yes", "-o", f"UserKnownHostsFile=~/.ssh/known_hosts
 @dataclass
 class Host:
     name: str
-    kind: str = "ssh"               # ssh | mailbox
+    kind: str = "ssh"               # ssh | colab
     ssh: str | None = None          # user@host; None with local=True
     local: bool = False             # a directory on this machine (tests, or a second disk)
     dir: str = "kx-remote"
@@ -59,16 +56,15 @@ class Host:
     env: dict = field(default_factory=dict)
     ssh_opts: list = field(default_factory=list)
     torch: str | None = None        # a PyTorch wheel index for this host (cu126 for old GPUs): replaces the lock's torch
-    mailbox: str | None = None      # kind mailbox: the rclone remote:path runs and results go through
+    oauth: str | None = None        # optional local OAuth client source for Colab
     confine: bool = True            # runs in bubblewrap there when it has it (kx.remote.execute._confine_lines)
-    launch: str | None = None       # kind mailbox: kx starts the machine itself when a job waits (colab: kx.remote.colab)
     accelerator: str | None = None  # launch colab: the runtime's accelerator (T4 by default; L4, A100, NONE for CPU)
 
     @property
     def transport(self) -> "Transport":
-        if self.kind == "mailbox":
-            from kx.remote import mailbox
-            return mailbox.Transport(self)
+        if self.kind == "colab":
+            from kx.remote.jupyter import Transport as ColabTransport
+            return ColabTransport(self)
         return Transport(self)
 
 
@@ -85,7 +81,7 @@ def _load_file(path: Path) -> dict:
 FIELDS = tuple(f.name for f in fields(Host) if f.name != "name")
 
 
-def load(comp=None) -> dict[str, Host]:
+def load(comp=None, *, selected=None) -> dict[str, Host]:
     raw = dict(_load_file(HOSTS_FILE))
     if comp is not None:
         comp_raw = yaml.safe_load((comp.root / "comp.yaml").read_text()) or {}
@@ -94,36 +90,41 @@ def load(comp=None) -> dict[str, Host]:
     for name, h in raw.items():
         if not isinstance(h, dict):
             raise KxError(f"host {name}: must be a mapping", fix=f"edit {HOSTS_FILE}")
+        if h.get("kind") == "mailbox":
+            if h.get("launch") != "colab":
+                if selected is not None and name != selected:
+                    continue  # a retired entry must not prevent use of another host
+                raise KxError(f"host {name}: mailbox execution has been retired",
+                              fix=f"replace {name} with an ssh host or use an independent clone and kx push")
+            # Old Colab configurations are usable without rewriting anyone's files.
+            h = dict(h)
+            h["kind"] = "colab"
+            h.pop("launch")
+            h["oauth"] = str(h.pop("mailbox", "") or "").partition(":")[0] or None
         unknown = sorted(set(h) - set(FIELDS))
         if unknown:  # a typo (gpu: 1) would otherwise be ignored without a word
             raise KxError(f"host {name}: unknown option(s) {', '.join(unknown)}", fix=f"options: {', '.join(FIELDS)}")
         kind = h.get("kind", "ssh")
         if kind == "ssh" and not (h.get("ssh") or h.get("local")):
-            raise KxError(f"host {name}: needs `ssh: user@host` (or `local: true`, or `kind: mailbox`)", fix=f"edit {HOSTS_FILE}")
-        if kind == "mailbox" and not h.get("mailbox"):
-            raise KxError(f"host {name}: a mailbox host needs `mailbox: REMOTE:PATH` (an rclone location both machines reach)",
-                          fix=f"edit {HOSTS_FILE}")
-        if h.get("launch") not in (None, "colab") or (h.get("launch") and kind != "mailbox"):
-            raise KxError(f"host {name}: launch must be colab, on a mailbox host",
-                          fix="kind: mailbox, mailbox: gdrive:kx, launch: colab")
-        if kind not in ("ssh", "mailbox"):
-            raise KxError(f"host {name}: unknown kind {kind!r}", fix="kind: ssh (the default) or mailbox")
+            raise KxError(f"host {name}: needs ssh: user@host, local: true, or kind: colab", fix=f"edit {HOSTS_FILE}")
+        if kind not in ("ssh", "colab"):
+            raise KxError(f"host {name}: unknown kind {kind!r}", fix="kind: ssh (the default) or colab")
+        if kind == "colab" and (h.get("ssh") or h.get("local")):
+            raise KxError(f"host {name}: cannot mix kind: colab with ssh or local")
         hosts[name] = Host(name=name, **h)
     return hosts
 
 
 def get(name: str, comp=None) -> Host:
-    hosts = load(comp)
+    hosts = load(comp, selected=name)
     if name not in hosts:
         raise KxError(f"no host {name!r}", fix=f"configured: {', '.join(hosts) or 'none'}; hosts live in {HOSTS_FILE}")
     return hosts[name]
 
 
 class Transport:
-    """An ssh host (or a local directory): run commands there and move files to and from it. kx.remote.mailbox has
-    the same operations for a host it reaches only through a mailbox, so kx.remote.execute uses either alike."""
+    """Run commands and move files over SSH. Colab provides the same interface over its API."""
     POLL_S = (2, 5, 10)      # the first copies come back quickly, then every 10 s
-    ARCHIVE = False          # the kx sources go as a tree (rsync sends only what changed)
     STOP_WAIT_S = 20         # after TERM, how long a run gets to end before KILL
     UNREACHABLE = "{host} is unreachable; still trying (the run goes on there)"
 
@@ -191,7 +192,8 @@ class Transport:
         extra = [f"--exclude={e}" for e in excludes] + ([f"--max-size={max_size}"] if max_size else [])
         if only:  # a path in a subdirectory needs its parents included too
             parents = {"/" + "/".join(n.split("/")[:i]) + "/" for n in only for i in range(1, n.count("/") + 1)}
-            extra += [f"--include={p}" for p in sorted(parents)] + [f"--include=/{n}" for n in only] + ["--exclude=*"]
+            extra += [f"--include={p}" for p in sorted(parents)]
+            extra += [p for n in only for p in (f"--include=/{n}", f"--include=/{n}/***")] + ["--exclude=*"]
         self._rsync(self._target(remote_path.rstrip("/") + "/"), str(local) + "/", extra)
 
     def read(self, path: str) -> str | None:
@@ -208,7 +210,7 @@ class Transport:
                      timeout=120)
         return [(a, int(b)) for a, b in (line.rsplit("\t", 1) for line in p.stdout.splitlines() if "\t" in line)]
 
-    def start(self, job: str, meta: str) -> None:
+    def start(self, job: str) -> None:
         """Start the job folder's run.sh in its own session, so it outlives this connection."""
         self.run(f"cd {shlex.quote(job)} && if command -v setsid >/dev/null; then setsid bash run.sh </dev/null >/dev/null 2>&1 & "
                  "else nohup bash run.sh </dev/null >/dev/null 2>&1 & fi")
@@ -228,7 +230,7 @@ class Transport:
     def remove(self, inf: dict) -> None:
         """Delete the host's copy of a run that has ended (storage.keep: here, once it is all here)."""
         path = inf["path"]
-        if "/runs/r" not in path:  # never anything but a run's folder
+        if ".." in Path(path).parts or not re.search(r"/runs/r[0-9]+(?:-[a-z]+(?:-[a-z]+)+(?:~[0-9a-f]{4})?)?(?:-[a-f0-9]{16,32})?\Z", path):
             raise KxError(f"{self.host.name}: refusing to delete {path}: not a run's folder")
         self.run(f"rm -rf -- {shlex.quote(path)}", timeout=600)
 
@@ -241,7 +243,7 @@ class Transport:
 
 @contextmanager
 def file_list(files):
-    """A temporary file listing `files`, one per line (rsync and rclone --files-from)."""
+    """A temporary file listing `files`, one per line (rsync --files-from)."""
     with tempfile.NamedTemporaryFile("w", suffix=".files") as f:
         f.write("\n".join(files) + "\n")
         f.flush()
@@ -250,9 +252,9 @@ def file_list(files):
 
 def check(host: Host) -> list[dict]:
     """What a run needs on the host: reachable, rsync, git, uv (or python), bubblewrap, disk, a GPU when configured."""
-    if host.kind == "mailbox":
-        from kx.remote import mailbox
-        return mailbox.check(host)
+    if host.kind == "colab":
+        from kx.remote import colab
+        return colab.check(host)
     out = []
 
     def add(ok, what, fix=None):

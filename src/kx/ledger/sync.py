@@ -1,4 +1,4 @@
-"""Sharing a project's ledger between machines and people: `kx sync` through a folder every machine reaches with
+"""Offline export and import, plus the compatibility path for v3 projects with a shared folder accessed through
 rclone (Google Drive for now; any rclone remote works: S3, a server over sftp, a local disk).
 
     <share>/<slug>/log/<user>@<machine>.jsonl     each machine's log: only that machine writes it
@@ -10,7 +10,7 @@ ever merged or overwritten, and no copy replaces a longer one (a machine that lo
 cache is brought up to them. Run outputs stay where they were made (remote runs' on
 their host: kx fetch); `kx export` / `kx import` move the same history as one file.
 
-    share: gdrive:kx      # ~/.config/kx/machine.yaml; without it, the folder of the mailbox hosts, if there is one
+    share: gdrive:kx      # ~/.config/kx/machine.yaml on existing pre-Git projects only
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from kx.ledger.blobs import rclone as _rclone
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, age_s, complete, now, read_log
 
@@ -39,18 +40,10 @@ LOST_KEEP_S = 3 * 86400  # how long kx status says a claim was lost
 def location(comp) -> str | None:
     """<share>/<slug>, or None when this machine shares nothing."""
     from kx import sandbox
-    from kx.remote import hosts
-    from kx.remote.agent import join
     root = sandbox.machine().get("share")
     if not root:
-        boxes = sorted({h.mailbox for h in hosts.load(comp).values() if h.kind == "mailbox"})
-        root = boxes[0] if len(boxes) == 1 else None
-    return join(root, comp.slug) if root else None
-
-
-def _rclone(*args, **kw):
-    from kx.remote.mailbox import rclone
-    return rclone(*args, **kw)
+        return None
+    return root + comp.slug if root.endswith(":") else f"{root.rstrip('/')}/{comp.slug}"
 
 
 def records(d: Path) -> list[str]:
@@ -439,7 +432,7 @@ def describe(res: dict) -> str:
     if res.get("error"):
         return f"ledger: not synced: {res['error']}" + (f"\n  fix: {res['fix']}" if res.get("fix") else "")
     if not res.get("share"):
-        return "ledger: this machine only (share: in ~/.config/kx/machine.yaml shares it)"
+        return "ledger: local (kx push and kx pull share it through Git)"
     parts = [f"ledger: in sync with {res['share']}"]
     if res.get("pulled"):
         parts.append("new from " + ", ".join(res["pulled"]))

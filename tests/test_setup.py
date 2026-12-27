@@ -73,3 +73,37 @@ def test_task_worktrees_live_in_dot_kx(comp, capsys):
 def git_status(root):
     import subprocess
     return subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+def test_custom_store_stays_local_to_one_clone(tmp_path, monkeypatch, capsys):
+    from kx.board import tasks
+    monkeypatch.setattr(competition, "fetch", lambda slug: META)
+    root = tmp_path / "demo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    for unsafe in ("", ".", ".git/kx"):
+        code, result = run_kx("init", "--no-data", "--store", unsafe, capsys=capsys)
+        assert code == 1 and "store" in result["error"]
+    chosen = "local [cache]"
+    assert kx_main(["init", "--no-data", "--store", chosen]) == 0
+    assert chosen not in (root / "comp.yaml").read_text()
+    with open_store() as st:
+        assert st.comp.store == root / chosen
+        task = tasks.add(st, "run locally")
+        (st.comp.runs_dir / "large.model").write_bytes(b"weights")
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "layout")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(root), str(clone))
+    assert not (clone / chosen).exists()
+    assert config.load(clone).store == clone / ".kx" / "store"
+    with open_store() as st:
+        wt, _ = tasks.make_worktree(st, task)
+        assert config.load(wt).store == st.comp.store
+    monkeypatch.chdir(clone)
+    custom = tmp_path / "external"
+    assert kx_main(["init", "--no-data", "--store", str(custom)]) == 0
+    assert config.load().store == custom and (custom / "cache.sqlite").is_file()
+    assert git_status(clone) == git_status(root) == ""
+    with open_store() as st:
+        assert tasks.listing(st) == []

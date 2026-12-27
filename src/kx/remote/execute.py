@@ -1,8 +1,8 @@
 """kx exec --on HOST: run a command on another machine as a tracked run of this ledger.
 
 The ledger stays here. kx ships the run to the host as a job folder (run.sh and the commit's code: kx.remote.script),
-with the kx sources and the competition's data when the host lacks that version, and starts it there: an ssh host
-runs it in its own session, so it survives a dropped connection; a mailbox host's agent takes it (kx.remote.mailbox).
+with the kx sources and the competition's data when the host lacks that version, and starts it directly over SSH or through the Colab
+Jupyter proxy. A new process session lets the run survive a dropped connection.
 While it runs, or later with `kx remote sync`, kx copies the run's out/ back into the local run dir (files over 32 MB
 only when asked: kx fetch), and records the run once it has ended.
 """
@@ -16,7 +16,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from pathlib import Path
@@ -29,13 +28,14 @@ from kx.ledger import config as _config
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, age_s, now
 from kx.remote import hosts
-from kx.remote.agent import BIG, LIVE_FILES, join
 from kx.remote.script import env_lines, env_spec, run_sh
 from kx.runs import tracking
 from kx.runs.execute import ProgressSniffer
 from kx.runs.objects import atomic_json
 
 q = shlex.quote
+BIG = "32M"
+LIVE_FILES = ("stdout.log", "stderr.log", "metrics.jsonl", "progress.json")
 INFO = "remote.json"
 GONE_AFTER = 3             # polls without the process nor an exit code before the run counts as lost
 SYNC_STALE_S = 1800        # a running remote run not synced for this long shows in kx status
@@ -55,19 +55,16 @@ def _save(run_dir: Path, inf: dict):
 def _host(inf: dict) -> hosts.Host:
     """The host as it was when the run started (a later edit of hosts.yaml does not lose the run)."""
     if inf.get("kind") == "mailbox":
-        return hosts.Host(name=inf["host"], kind="mailbox", mailbox=inf["mailbox"], dir=inf["dir"], launch=inf.get("launch"),
+        raise KxError("this job used a retired mailbox", fix="recover this job with the kx version that launched it")
+    if inf.get("kind") == "colab":
+        return hosts.Host(name=inf["host"], kind="colab", dir=inf["dir"], oauth=inf.get("oauth"),
                           accelerator=inf.get("accelerator"))
     return hosts.Host(name=inf["host"], ssh=inf.get("ssh"), local=bool(inf.get("local")), dir=inf["dir"],
                       ssh_opts=inf.get("ssh_opts") or [])
 
 
 def _where(h: hosts.Host, slug: str, run: str | None = None) -> dict:
-    """Where a host keeps the kx sources and the competition's data (a folder per version), and a run's job folder
-    and the folder whose out/ comes back (one folder on an ssh host; two in a mailbox: kx.remote.agent's layout)."""
-    if h.kind == "mailbox":
-        w = {"kx": join(h.mailbox, "_kx"), "data": join(h.mailbox, slug, "data")}
-        return w | ({"job": join(h.mailbox, "_hosts", h.name, "jobs", f"{slug}~{run}"),
-                     "path": join(h.mailbox, slug, "runs", run)} if run else {})
+    """The job name includes its UID so independent workspaces can launch the same local number."""
     base = f"{h.dir}/{slug}"
     return {"kx": f"{h.dir}/kx", "data": f"{base}/data"} | ({"job": f"{base}/runs/{run}", "path": f"{base}/runs/{run}"} if run else {})
 
@@ -82,34 +79,52 @@ def _kx_source() -> Path:
 
 
 def ship_kx(t, dest: str) -> str:
-    """The kx sources on the host (or in the mailbox) when they changed: runs import kx from them."""
+    """The kx sources on the host when they changed: runs import kx from them."""
     src = _kx_source()
     files = [src / "pyproject.toml", *sorted(p for p in (src / "src").rglob("*") if p.is_file() and "__pycache__" not in p.parts)]
     digest = hashlib.sha256("\n".join(f"{p.relative_to(src)} {p.stat().st_size} {p.stat().st_mtime_ns}"
                                       for p in files).encode()).hexdigest()[:16]
     if (t.read(f"{dest}/.kx-hash") or "").strip() != digest:
         print("kx: copying the kx sources", file=sys.stderr)
-        if t.ARCHIVE:  # a mailbox: one file, not one upload per source file (a few seconds each on Google Drive)
-            with tempfile.TemporaryDirectory(prefix="kx-src-") as tmp:
-                with tarfile.open(Path(tmp) / "kx.tar.gz", "w:gz") as tf:
-                    for p in files:
-                        tf.add(p, arcname=str(p.relative_to(src)))
-                t.push(Path(tmp) / "kx.tar.gz", f"{dest}/kx.tar.gz")
-        else:
-            t.push(src / "src", f"{dest}/src", delete=True, excludes=["__pycache__"])
-            t.push(src / "pyproject.toml", f"{dest}/pyproject.toml")
+        t.push(src / "src", f"{dest}/src", delete=True, excludes=["__pycache__"])
+        t.push(src / "pyproject.toml", f"{dest}/pyproject.toml")
         t.write(f"{dest}/.kx-hash", digest + "\n")
     return digest
+
+
+def _input_version(root, needs):
+    """Content ID for jobs run from selected features alone, without a Kaggle manifest."""
+    from kx.kaggle.artifacts import sha256
+    from kx.ledger import blobs
+    files = {}
+    for path in needs:
+        src = blobs.safe(root, path)
+        for p in (src.rglob("*") if src.is_dir() else [src]):
+            rel = p.relative_to(root).as_posix()
+            blobs.safe(root, rel)
+            if p.is_file():
+                files[rel] = sha256(p)
+    if not files:
+        raise KxError("no files to stage for --needs")
+    return "inputs:" + hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def ship_data(t, comp, dest: str, needs=()) -> str | None:
     """The competition's own files, once per data version (not derived/ caches runs made here), and the parts of the
     data folder a run asked for with --needs, when missing or changed. Returns the version (None: no data here)."""
+    d = _data.data_dir(comp)
     try:
         version = _data.version(comp)
     except KxError:
-        return None
-    d, dest = _data.data_dir(comp), f"{dest}/{version}"
+        if not needs:
+            return None
+        version = _input_version(d, needs)
+        dest = f"{dest}/{version}"
+        if t.read(f"{dest}/.kx-complete") is None:
+            t.push(d, dest, files=needs)
+            t.write(f"{dest}/.kx-complete", "\n")
+        return version
+    dest = f"{dest}/{version}"
     if t.read(f"{dest}/.kx-complete") is None:
         files = _data.kaggle_files(comp)
         size = sum((d / f).stat().st_size for f in files if (d / f).is_file()) / 2**30
@@ -124,18 +139,54 @@ def ship_data(t, comp, dest: str, needs=()) -> str | None:
 
 def check_needs(comp, needs) -> list[str]:
     """`kx exec --needs` paths: inside the data folder, there, and not the competition's own files (those always go)."""
+    from kx.ledger import blobs
     d = _data.data_dir(comp)
     out = []
     for n in needs or ():
-        rel = Path(n.strip("/"))
+        rel = Path(n.rstrip("/"))
         if rel.is_absolute() or ".." in rel.parts or not rel.parts:
             raise KxError(f"--needs {n}: a path inside the data folder, like derived/fp-v1", code=2)
         if rel.parts[0] == "data" and not (d / rel).exists():  # data/derived/x as the repo's data link shows it
             rel = Path(*rel.parts[1:])
-        if not (d / rel).exists():
-            raise KxError(f"--needs {n}: no {d / rel} here", fix="ls " + str(d))
+        with Store(comp) as st:
+            # Fetch a whole pinned directory even if an earlier run downloaded just one of its shards.
+            blobs.fetch(st, "data", [rel.as_posix()])
         out.append(rel.as_posix())
     return out
+
+
+def _inputs(comp, needs):
+    """Resolve RUN:FILE before acquiring a runtime. Keep storage access and the ledger on the workspace."""
+    from kx.kaggle.artifacts import sha256
+    from kx.ledger import blobs, refs
+    data, inputs = [], []
+    for spec in needs:
+        ref, sep, path = spec.partition(":")
+        if not sep or not ref:
+            data.append(spec)
+            continue
+        with Store(comp) as st:
+            identity = refs.describe(st, ref)
+            if identity["entity"] != "runs":
+                raise KxError(f"--needs {spec} must name a run", fix="--needs laptop/r42:ckpt/best.pt")
+            src = blobs.resolve(st, identity["local"], path)
+            short = "r" + str(st.get_run(identity["local"])["n"])
+        aliases = {ref, short, identity["permanent"], identity["qualified"], identity["local"]}
+        inputs.append((src, {"run": identity["permanent"], "uid": identity["uid"], "path": path,
+                             "aliases": sorted(aliases), "sha256": sha256(src)}))
+    return check_needs(comp, data), inputs
+
+
+def _ship_inputs(t, job, inputs):
+    if not inputs:
+        return
+    sent = set()
+    for src, row in inputs:
+        target = f"{job}/inputs/{row['uid']}/{row['path']}"
+        if target not in sent:
+            t.push(src, target)
+            sent.add(target)
+    t.write(f"{job}/inputs/index.json", json.dumps([row for _, row in inputs]))
 
 
 def _code_archive(root: Path, sha: str, dest: Path):
@@ -146,29 +197,37 @@ def _code_archive(root: Path, sha: str, dest: Path):
 
 def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experiment", config=None, tags=(), group=None,
                seed=None, parent=None, timeout=None, gpus: int = 0, detach=False,
-               echo=True, needs=(), task=None) -> tuple[int, int]:
+               echo=True, needs=(), task=None) -> tuple[str, int]:
     """Run cmd on a host as a tracked run; returns (run id, exit code). With detach, returns once it started."""
     if not cmd:
         raise KxError("nothing to run", fix="kx exec --on HOST [options] -- <command> ...")
     comp = _config.load()
-    needs = check_needs(comp, needs)
     h = hosts.get(host_name, comp)
+    needs, inputs = _inputs(comp, needs)
     if h.usd_per_hour:
         with Store(comp) as st:
             budgets.check(st, actors.current(), {"cloud_usd": h.usd_per_hour / 60})
     act = tracking.begin(hypothesis or shlex.join(cmd), config, parent=parent, tags=tags, group=group, seed=seed,
                          kind=kind, command=cmd, gpus=0, host=h.name, task=task)
     store, r = act.store, act.run
+    runtime, starting = None, False
     try:
         row = store.get_run(r.id)
         root, sha = Path(row["worktree"]), row["git_sha"]
         cwd = os.path.relpath(Path.cwd().resolve(), root.resolve())
         store.update("runs", {"host": h.name, "gpus": gpus or h.gpus or None}, id=r.id)
-        t, w = h.transport, _where(h, comp.slug, r.name)
+        t, w = h.transport, _where(h, comp.slug, f"{r.name}-{row['uid']}")
+        if h.kind == "colab":
+            from kx.remote import colab
+            runtime = colab.launch(h)
+            t.run(f"mkdir -p {q(w['job'])}")  # reserve the runtime until the result has been copied home
+            _prereqs(h, t)
         print(f"kx: {r.name} on {h.name}: shipping the code and data it needs", file=sys.stderr)
-        kx_hash = None if h.python and not h.launch else ship_kx(t, w["kx"])  # a launched agent starts from these
+        if not h.python:
+            ship_kx(t, w["kx"])
         version = ship_data(t, comp, w["data"], needs)
-        script = run_sh(h, r.id, r.name, cmd=cmd, cwd="." if cwd.startswith("..") else cwd, data_version=version,
+        script = run_sh(h, r.id, r.name, uid=r.uid, permanent=r.permanent, cmd=cmd,
+                        cwd="." if cwd.startswith("..") else cwd, data_version=version,
                         env=env_spec(root, sha, h.torch), timeout=timeout)
         (r.dir / "run.sh").write_text(script)
         with tempfile.TemporaryDirectory(prefix="kx-job-") as tmp:  # the job folder: run.sh, the code, a probe's patch
@@ -179,26 +238,36 @@ def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experim
                 if (r.dir / "code" / f).exists():
                     shutil.copy2(r.dir / "code" / f, job / f)
             t.push(job, w["job"])
+        _ship_inputs(t, w["job"], inputs)
+        for _, item in inputs:
+            store.insert("notes", {"run_id": r.id, "ts": now(), "author": "kx",
+                                   "text": f"input {item['run']}:{item['path']} · sha256 {item['sha256']}"})
         inf = {"host": h.name, "kind": h.kind, "dir": h.dir, "path": w["path"], "sha": sha, "data_version": version,
                "usd_per_hour": h.usd_per_hour, "launched": now(), "synced": None}
-        inf |= ({"mailbox": h.mailbox, "job": w["job"], "key": f"{comp.slug}/{r.name}", "launch": h.launch,
-                 "accelerator": h.accelerator} if h.kind == "mailbox"
+        inf |= ({"oauth": h.oauth, "accelerator": h.accelerator} if h.kind == "colab"
                 else {"ssh": h.ssh, "local": h.local, "ssh_opts": h.ssh_opts})
         _save(r.dir, inf)
-        t.start(w["job"], json.dumps({"run": r.name, "slug": comp.slug, "sha": sha, "kx_hash": kx_hash, "python": bool(h.python),
-                                      "data": {"version": version, "needs": needs} if version else None, "queued": now()}))
+        starting = True
+        t.start(w["job"])
     except BaseException as e:
-        (r.dir / INFO).unlink(missing_ok=True)  # it never started there: close it like a local run
+        if runtime and starting:
+            # The proxy may have disconnected after starting the command. Do not lose the job or its outputs.
+            act.hb.stop()
+            store.close()
+            raise KxError(f"{h.name}: could not confirm the launch of {r.name}: {e}",
+                          fix=f"kx remote sync {r.name}") from None
+        if runtime:
+            try:
+                t.remove({"path": w["job"]})
+                if runtime["created"] and colab.idle(h):
+                    colab.release(h)
+            except (KxError, OSError) as clean:
+                print(f"kx: check the unused runtime ({clean}): kx remote release {h.name}", file=sys.stderr)
+        (r.dir / INFO).unlink(missing_ok=True)
         tracking.end(act, f"could not start on {h.name}: {e}")
+        if isinstance(e, OSError):
+            raise KxError(f"{h.name}: {e}") from None
         raise
-    if h.launch == "colab":  # the job waits in the mailbox: start a runtime and its agent unless one is up
-        from kx.remote import colab
-        try:
-            colab.ensure(h)
-        except KxError as e:
-            print(f"kx: {r.name} waits in the mailbox: could not start a Colab runtime for {h.name}: {e}"
-                  + (f"\n  fix: {e.fix}" if getattr(e, "fix", None) else "") + f"\n  then: kx remote launch {h.name}",
-                  file=sys.stderr)
     if detach:
         act.hb.stop()
         store.close()
@@ -211,10 +280,17 @@ def run_remote(cmd: list[str], host_name: str, *, hypothesis=None, kind="experim
 # Hosts kx sets up itself when they lack it: rsync and tar must be there; uv is installed (unless `python:` is set).
 PREREQS = r"""
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-for t in rsync tar; do command -v $t >/dev/null || { echo "kx-missing: $t" >&2; exit 1; }; done
+for t in $KX_RSYNC tar; do command -v $t >/dev/null || { echo "kx-missing: $t" >&2; exit 1; }; done
 [ -n "$KX_NO_UV" ] || command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh 2>/dev/null | sh >/dev/null 2>&1
 [ -n "$KX_NO_UV" ] || command -v uv >/dev/null || { echo "kx-missing: uv (kx installs it with curl)" >&2; exit 1; }
 """
+
+
+def _prereqs(h, t):
+    flags = ("KX_NO_UV=1\n" if h.python else "") + ("KX_RSYNC=rsync\n" if h.kind == "ssh" else "")
+    p = t.run(flags + PREREQS, check=False, timeout=900)
+    if p.returncode != 0:
+        raise KxError(f"{h.name}: {(p.stderr or p.stdout).strip()[-800:]}", fix=f"install it on {h.name}")
 
 
 def setup(host_name: str) -> dict:
@@ -223,17 +299,14 @@ def setup(host_name: str) -> dict:
     comp = _config.load()
     h = hosts.get(host_name, comp)
     t, w = h.transport, _where(h, comp.slug)
-    if h.kind == "ssh":
-        p = t.run(("KX_NO_UV=1\n" if h.python else "") + PREREQS, check=False, timeout=900)
-        if p.returncode != 0:
-            raise KxError(f"{h.name}: {(p.stderr or p.stdout).strip()[-800:]}", fix=f"install it on {h.name}")
-    if not h.python or h.launch:  # a launched agent starts from the kx sources in the mailbox
+    if h.kind == "colab":
+        from kx.remote import colab
+        colab.launch(h)
+    _prereqs(h, t)
+    if not h.python:
         ship_kx(t, w["kx"])
     version = ship_data(t, comp, w["data"])
     out = {"host": h.name, "data_version": version, "env": None}
-    if h.kind == "mailbox":
-        from kx.remote import mailbox
-        return out | {"start": mailbox.start_command(h)}
     if not h.python:  # the environment, built as a run would build it
         sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=comp.root, capture_output=True, text=True, check=True).stdout.strip()
         spec = env_spec(comp.root, sha, h.torch)
@@ -326,6 +399,8 @@ def bring_home(store: Store, run_id: str, inf: dict) -> None:
             return
         t.remove(inf)
         inf["host_copy"] = "removed"
+        if inf.get("kind") == "colab":
+            _release_if_idle(store, run_id, inf)
     except KxError as e:
         print(f"kx: {run_id}: its copy on {inf['host']} is kept ({str(e).splitlines()[0]}); "
               f"kx remote sync {run_id} tries again", file=sys.stderr)
@@ -333,15 +408,22 @@ def bring_home(store: Store, run_id: str, inf: dict) -> None:
         _save(d, inf)
 
 
-def _poll(store: Store, run_id: str, inf: dict, again: bool = True) -> tuple[str, int | None]:
+def _poll(store: Store, run_id: str, inf: dict, again: bool = True, transport=None) -> tuple[str, int | None]:
     """Copy the run dir back (its big files stay there); ('ended', code), ('running', None), ('gone', None) or
     ('unreachable', None)."""
     d = store.run_dir(run_id)
-    t = _host(inf).transport
+    from kx.remote.jupyter import RuntimeGone
+    t = transport or _host(inf).transport
     try:
         _pull(t, inf, d)
-    except KxError:
+    except RuntimeGone:
+        inf["host_copy"] = "lost"
+        _save(d, inf)
+        return "gone", None
+    except (OSError, KxError) as e:
+        inf["sync_error"] = str(e)
         return "unreachable", None
+    inf.pop("sync_error", None)
     inf["synced"] = now()
     if (d / ".remote" / "exit").exists():
         _note_on_host(t, inf, d)
@@ -351,11 +433,15 @@ def _poll(store: Store, run_id: str, inf: dict, again: bool = True) -> tuple[str
         except ValueError:
             return "ended", 1
     _save(d, inf)
-    state = t.alive(inf, started=(d / ".remote" / "pid").exists())
+    started = (d / ".remote" / "pid").exists()
+    if not started and inf.get("kind") == "colab" and (age_s(inf["launched"]) or 0) > 120:
+        # A dropped launch request or a replacement runtime left no process to follow.
+        return "gone", None
+    state = t.alive(inf, started=started)
     if state != "gone":
         return state, None
     if again:  # it may have ended between the copy and the check: copy once more before calling it gone
-        return _poll(store, run_id, inf, again=False)
+        return _poll(store, run_id, inf, again=False, transport=t)
     _note_on_host(t, inf, d)
     _save(d, inf)
     return "gone", None
@@ -369,20 +455,40 @@ def _remote_run(st: Store, run_ref) -> tuple[str, dict]:
     return run_id, inf
 
 
-def fetch(run_ref, paths=()) -> dict:
-    """Copy a remote run's files that are still on its host here: the given paths (relative to its dir), or all."""
-    with Store(_config.load()) as st:
-        run_id, inf = _remote_run(st, run_ref)
-        d = st.run_dir(run_id)
-    rels = [p.strip("/") for p in paths]
-    if any(".." in Path(p).parts or not p for p in rels):
+def download(inf, rel, dest):
+    """Provide one file for the manifest verifier without touching the actual run directory."""
+    from kx.ledger.blobs import safe
+    if set("*?[]") & set(rel):
+        raise KxError(f"unsupported host file path: {rel}")
+    tmp = dest.parent / "host"
+    _host(inf).transport.pull(f"{inf['path']}/out", tmp, only=[rel])
+    path = safe(tmp, rel)
+    if not path.is_file():
+        raise KxError(f"no file {rel} on {inf['host']}")
+    path.replace(dest)
+
+
+def fetch(st, run_id, inf, paths=()) -> dict:
+    """Copy files which exist only on the executor. Shared file resolution lives in ledger.blobs."""
+    d = st.run_dir(run_id)
+    from kx.ledger.blobs import relative, safe
+    rels = [relative(p) for p in paths]
+    for path in rels:
+        safe(d, path)
+    if any(set("*?[]") & set(p) for p in rels):
         raise KxError("paths are relative to the run's dir, like latest.pt or ckpt/best.pt", code=2)
-    if inf.get("host_copy") == "removed":
+    if inf.get("host_copy") in ("removed", "lost"):
+        if rels or inf["host_copy"] == "lost":
+            raise KxError(f"{run_id} has no copy left on {inf['host']}", fix="kx storage list " + run_id)
         return {"run": run_id, "host": inf["host"], "fetched": [], "on_host": [], "all_here": True}
-    need = sum(x["bytes"] for x in inf.get("on_host") or [] if not rels or x["path"] in rels)
+    need = sum(x["bytes"] for x in inf.get("on_host") or [] if not rels or
+               any(x["path"] == p or x["path"].startswith(p + "/") for p in rels))
     rules.check_room(st.comp, need, f"{run_id}'s files")
     _pull(_host(inf).transport, inf, d, full=not rels, only=rels)
     _save(d, inf)
+    for path in rels:
+        if not safe(d, path).exists():
+            raise KxError(f"no file or directory {path!r} on {inf['host']}", fix=f"kx show {run_id}")
     return {"run": run_id, "host": inf["host"], "fetched": rels or "all", "on_host": inf.get("on_host", [])}
 
 
@@ -399,7 +505,7 @@ def follow(run_id: str, *, act=None, echo: bool = True, from_start: bool = True)
         sniffer, polls, gone, down = ProgressSniffer(d), 0, 0, 0
         try:
             while True:
-                state, code = _poll(store, run_id, inf)
+                state, code = _poll(store, run_id, inf, transport=t)
                 _echo_new(d, offsets, sniffer, echo)
                 if state == "ended":
                     break
@@ -409,7 +515,7 @@ def follow(run_id: str, *, act=None, echo: bool = True, from_start: bool = True)
                     break
                 down = down + 1 if state == "unreachable" else 0
                 if down in (1, 30):
-                    print("kx: " + t.UNREACHABLE.format(host=inf["host"]), file=sys.stderr)
+                    print("kx: " + t.UNREACHABLE.format(host=inf["host"]) + " " + inf.get("sync_error", ""), file=sys.stderr)
                 time.sleep(t.POLL_S[min(polls, len(t.POLL_S) - 1)])
                 polls += 1
         except KeyboardInterrupt:
@@ -456,9 +562,9 @@ def finalize(store: Store, run_id: str, inf: dict, code: int | None, act=None, w
                        run_id)
     inf.update(finished=now(), hours=hours, exit=code)
     _save(d, inf)
-    if inf.get("launch") == "colab":
-        _release_if_idle(store, run_id, inf)
-    if rules.keep_here(store.comp):
+    if inf.get("host_copy") == "lost":
+        error = f"the Colab runtime for {inf['host']} was lost before all outputs came back"
+    elif rules.keep_here(store.comp) or inf.get("kind") == "colab":
         bring_home(store, run_id, inf)
     if act is None:
         act = tracking._Active(store, tracking.Run(store, run_id), None, time.monotonic(), 0)
@@ -472,29 +578,26 @@ def finalize(store: Store, run_id: str, inf: dict, code: int | None, act=None, w
 
 def ours(store: Store, row) -> bool:
     """A run this machine launched: only it follows, kills and records it (another machine's remote.json comes with
-    kx sync, so its files can be fetched from anywhere)."""
-    return not row["writer"] or store.mine(row["writer"])
+    the legacy share, so its files can be fetched from anywhere)."""
+    return store.local_origin(row["origin"])
 
 
 def _only_ours(store: Store, run_id: str, what: str):
     row = store.get_run(run_id)
     if not ours(store, row):
-        raise KxError(f"{run_id} was launched from {row['writer']}: {what} it there", fix="kx sync shows how it ends")
+        raise KxError(f"{run_id} was launched from {row['writer']}: {what} it there", fix="kx pull shows how it ends")
 
 
 def _release_if_idle(store: Store, run_id: str, inf: dict) -> None:
     """Delete the Colab runtime kx started for a host once its last run has ended and no job waits for it."""
-    from kx.remote import colab, mailbox
+    from kx.remote import colab
     others = [r for r in running(store) if r["id"] != run_id and (json.loads((store.run_dir(r["id"]) / INFO).read_text())
                                                                    .get("host") == inf["host"])]
     if others:
         return
     h = _host(inf)
-    waiting = mailbox.rclone("lsf", "--dirs-only", mailbox.join(h.mailbox, "_hosts", h.name, "jobs"), check=False, timeout=120)
-    if waiting.returncode == 0 and waiting.stdout.strip():
-        return
     try:
-        if colab.release(h):
+        if colab.idle(h) and colab.release(h):
             print(f"kx: {h.name}: no more runs, Colab runtime released", file=sys.stderr)
     except KxError as e:
         print(f"kx: {h.name}: could not release the Colab runtime ({e}); kx remote release {h.name}", file=sys.stderr)
@@ -520,9 +623,11 @@ def sync(run_ref=None) -> list[dict]:
             item = {"run": r["id"], "host": inf["host"], "state": r["status"]}
             if r["status"] == "running" and not ours(st, r):
                 item["state"] = f"running, launched from {r['writer']}"
+            elif inf.get("host_copy") == "lost" and r["status"] != "running":
+                item.update(complete=False, error="the Colab runtime was lost")
             elif r["status"] != "running" and inf.get("host_copy") == "removed":
                 item["complete"] = True
-            elif r["status"] != "running" and rules.keep_here(comp) and ours(st, r):
+            elif r["status"] != "running" and ours(st, r) and (rules.keep_here(comp) or inf.get("kind") == "colab"):
                 bring_home(st, r["id"], inf)
                 item["complete"] = inf.get("host_copy") == "removed"
             elif r["status"] != "running":
@@ -535,6 +640,8 @@ def sync(run_ref=None) -> list[dict]:
             else:
                 state, code = _poll(st, r["id"], inf)
                 item["state"] = state
+                if state == "unreachable" and inf.get("sync_error"):
+                    item["error"] = inf["sync_error"]
                 if state in ("ended", "gone"):
                     item["exit"] = finalize(st, r["id"], inf, code)
                     with Store(comp) as st2:

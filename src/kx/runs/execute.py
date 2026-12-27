@@ -138,7 +138,8 @@ def run_command(cmd: list[str], *, hypothesis: str | None = None, kind: str = "e
     r = act.run
     if started is not None:
         started(r.id)
-    env = project_python_env({**os.environ, "KX_RUN_ID": str(r.id), "KX_RUN_DIR": str(r.dir)}, None)
+    env = project_python_env({**os.environ, "KX_RUN_ID": str(r.id), "KX_RUN_DIR": str(r.dir),
+                              "KX_RUN_UID": r.uid, "KX_RUN_REF": r.permanent}, None)
     env = with_capture(env)
     code, error = None, None
     began = time.monotonic()
