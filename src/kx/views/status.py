@@ -28,17 +28,21 @@ def _deadline(store: Store) -> dict:
 
 def _run_line(store: Store, r) -> dict:
     from kx.runs.progress import snapshot
+    from kx.remote import execute, jobs
     snap = snapshot(store, r)
     p = snap["progress"]
     return {"run": r["id"], "task": r["task"], "author": r["author"], "hypothesis": r["hypothesis"],
             "elapsed_s": age_s(r["created"]), "heartbeat_age_s": age_s(r["heartbeat"]),
             "percent": p.get("percent"), "eta_s": p.get("eta_s"), "phase": p.get("phase") if p.get("total") else None,
-            "host": remote_host(store, r)}
+            "host": remote_host(store, r), "job": jobs.describe(store, r, execute.info(store, r["id"]))}
 
 
 def remote_host(store: Store, r) -> str | None:
     """The host a run ran on with kx exec --on (None for a run on this machine)."""
-    return r["host"] if r["host"] and (store.run_dir(r["id"]) / "remote.json").exists() else None
+    from kx.remote import jobs
+    if r["host"] and (jobs.metadata(r) or (store.run_dir(r["id"]) / "remote.json").is_file()):
+        return r["host"]
+    return None
 
 
 def needs_you(store: Store) -> list[dict]:

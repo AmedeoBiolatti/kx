@@ -18,6 +18,10 @@ The local store holds the ledger and files. Actions you choose can send informat
   Your own remote may have a different scope. kx uses the configured remote to copy files in both directions.
 - **Existing v3 shares.** Until a project's first Git history exchange, `kx sync` can still transfer logs and
   run records through the `share` folder configured on that machine.
+- **Job handoff.** The run record contains the executor nickname, project and run identity, code and data
+  versions, launch time, rate, timeout and result. `--publish` sends all pending ledger records to Git with
+  file uploads disabled. SSH addresses, options and credentials are excluded from the receipt. An explicit
+  `kx remote attach` uses that machine's own SSH configuration to verify the receipt on the executor.
 - **Execution hosts.** SSH and Colab receive the job, code, any probe patch, environment instructions, data
   and selected inputs. kx brings results back to the workspace. A Colab connection uses a separate Google OAuth
   login for the Colab API. The refresh token stays in the local kx configuration. The runtime receives no

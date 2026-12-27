@@ -53,7 +53,11 @@ def run_sh(h, run_id: str, name: str, *, uid: str, permanent: str, cmd: list[str
         f"# kx exec --on {h.name}: {name}",
         'cd "$(dirname "$0")" || exit 1',
         'R="$PWD"; B="$(cd ../.. && pwd)"; M="$R/out/.remote"',
-        'mkdir -p "$M" "$R/code"; echo $$ > "$M/pid"; date +%s > "$M/started"',
+        'mkdir -p "$M" "$R/code"; date +%s > "$M/started"',
+        'if [ -r /proc/$$/stat ] && [ -r /proc/sys/kernel/random/boot_id ]; then',
+        '  { cat /proc/sys/kernel/random/boot_id; cut -d " " -f22 /proc/$$/stat; } > "$M/process"',
+        'fi',
+        'echo $$ > "$M/pid"',
         'exec >>"$R/out/stdout.log" 2>>"$R/out/stderr.log" </dev/null',
         'finish() { date +%s > "$M/ended"; echo "$1" > "$M/exit.tmp" && mv "$M/exit.tmp" "$M/exit"; exit "$1"; }',
         "trap 'finish 143' TERM",
@@ -82,7 +86,8 @@ def run_sh(h, run_id: str, name: str, *, uid: str, permanent: str, cmd: list[str
     lines.append(f'cd "$R/code"/{q(cwd)} || finish 1' if cwd not in ("", ".") else 'cd "$R/code" || finish 1')
     run = shlex.join(cmd)
     if timeout is not None:
-        run = f"if command -v timeout >/dev/null; then timeout -k 10 {timeout:g} {run}; else {run}; fi"
+        run = ("command -v timeout >/dev/null || { echo 'kx: this host needs timeout to enforce the time limit' >&2; exit 125; }\n"
+               f"timeout -k 10 {timeout:g} {run}")
     lines += confine_lines(h, data_version)
     lines += [f'"${{SBX[@]}}" bash -c {q(run)} &', 'wait $!', 'finish $?']
     return "\n".join(lines) + "\n"

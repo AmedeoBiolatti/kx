@@ -153,7 +153,8 @@ reply(out)""")
             if (limit is not None and size > limit) or any(("/" + rel).startswith(p) for p in excludes):
                 continue
             if rel.startswith(".remote/"):
-                if rel not in (".remote/exit", ".remote/pid", ".remote/started", ".remote/ended"):
+                if rel not in (".remote/exit", ".remote/pid", ".remote/started", ".remote/ended",
+                               ".remote/process", ".remote/cancelled"):
                     continue
                 dest = safe(local / ".remote", rel[8:])
             else:

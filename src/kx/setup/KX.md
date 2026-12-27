@@ -69,6 +69,10 @@ with kx.run("what this run tests", config=cfg, seed=cfg["seed"], tags=["algorith
   that reads a cache under `data/derived/` asks for it with `--needs derived/NAME`. Detached: `kx remote follow R`,
   `kx remote sync`, `kx remote kill R`. Files over 32 MB (checkpoints) stay on the host: `kx fetch R [PATH]`. A paid
   host costs money: say so before starting a long run there.
+- **Switch machines mid-run.** With permission to publish all pending records, add `--publish` to
+  `--on HOST --detach` or run `kx push --no-files` later. On the second machine use `kx pull`, `kx jobs --active`,
+  then `kx remote attach R --on HOST` for a trusted SSH executor. Sync and check `kx logs R` before retrying a job.
+  Push the result when done. Colab needs the original machine.
 - **Commit first.** An experiment refuses uncommitted code. `--probe` (`kind="probe"`) runs anyway and saves the patch.
 - **Repeat a result.** `kx check R` verifies local inputs. `kx check R --shared` checks the last fetched Git refs
   and published manifests. Declare inputs with `--needs` on local and remote runs. Inspect probe files before

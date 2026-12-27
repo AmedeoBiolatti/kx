@@ -198,7 +198,8 @@ note): another library is another adapter.
 
 ## Remote runs
 
-Run on another machine (a laptop on the same network, a rented GPU) over ssh; the ledger stays here.
+Run on another machine over SSH. Each clone keeps its own ledger, and the executor can keep working
+while your laptop is offline.
 
 ```yaml
 # ~/.config/kx/hosts.yaml (or comp.yaml hosts:)
@@ -225,7 +226,29 @@ changed. On the host the run is confined with bubblewrap when it has it (`kx rem
 read-only, the home hidden, writable only the run's dir, the data's `derived/`, `~/.cache` and a private /tmp
 (`confine: false` on a host turns that off).
 Ctrl-C stops following, not the run. A paid host charges wall time × `usd_per_hour` to the `cloud_usd` budget.
-`kx status` lists remote runs nobody has synced for 30 minutes.
+`kx status` lists remote runs this machine hasn't synced for 30 minutes.
+
+### Start here, finish elsewhere
+
+```bash
+# On the laptop
+kx exec --on lambda --detach --publish -- python scripts/train.py
+
+# In a second clone with access to the same executor
+kx pull
+kx jobs --active                      # use the permanent name from the suggested command
+kx remote attach laptop/r42 --on lambda
+kx remote sync laptop/r42             # one update, or use kx remote follow laptop/r42
+kx logs laptop/r42 -n 25
+kx push                               # share the result once it finishes
+```
+
+`--publish` pushes all pending ledger records as with `kx push --no-files`. If publication fails, retry
+that push. The job is already running. A pull alone never connects to an executor. The second clone
+uses the host you choose and verifies a receipt before connecting the run to it. `kx jobs`, `kx show`
+and the dashboard display the last known state, local logs and the next command. Use `kx remote kill R`
+to stop a running job on a connected host. See [job handoff](docs/collab.md#job-handoff) for details.
+Older jobs and Colab sessions still need the launching machine.
 
 Your own machines are easiest over Tailscale: on the other one, install Tailscale, log in with your account and run
 `sudo tailscale up --ssh`; then here `kx remote add NAME` finds it, checks it, counts its GPUs, adds it to

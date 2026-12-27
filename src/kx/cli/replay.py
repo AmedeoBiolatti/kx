@@ -41,6 +41,7 @@ def cmd_replay(a):
     if a.timeout is not None and (not number(a.timeout) or a.timeout <= 0):
         raise KxError("timeout must be finite and positive")
     runs.choose_host(a)
+    runs.check_publish(a)
     with S() as st:
         rules.check_host(st.comp, a.on)
         host = hosts.get(a.on, st.comp) if a.on else None
@@ -61,12 +62,16 @@ def cmd_replay(a):
                 resolved.extend([flag, str(value)])
         if a.detach:
             resolved.append("--detach")
+        if a.publish:
+            resolved.append("--publish")
         resolved.append("--yes")
         if not a.yes:
             cmd = shlex.join(["kx", *resolved])
             lines = [describe(plan), f"\n{a.command} on {a.on or 'this machine'} · new child of {plan['run']}"]
             if plan["downloads"]:
                 lines.append(f"  fetch and verify {len(plan['downloads'])} missing files")
+            if a.publish:
+                lines.append("  push all pending ledger metadata after launch")
             if branch:
                 lines.append(f"  commit the restored code on new branch {branch}")
                 if plan["untracked"]:
@@ -80,7 +85,7 @@ def cmd_replay(a):
             run, code = replay.execute(st, plan, branch=branch, host=a.on, detach=a.detach,
                                        started=runs.on_started(a), echo=not a.json and not a.detached_to,
                                        timeout=a.timeout)
-            out = runs._ran(run, code, host=a.on, detached=a.detach)
+            out = runs._ran(run, code, host=a.on, detached=a.detach, publish=a.publish)
     out.data.update(source=plan["permanent"], branch=branch)
     intro = f"{plan['run']} → {out.data['run']}" + (f" on branch {branch}" if branch else "")
     out.text = "\n".join(s for s in [intro, out.text] if s)
@@ -98,6 +103,7 @@ def register(cmd, group, action):
         p.add_argument("--on", metavar="HOST", help="use this executor, with the same rules as kx exec")
         p.add_argument("--timeout", type=float, help="limit the command to this many seconds")
         p.add_argument("--detach", action="store_true", help="return after the run starts")
+        p.add_argument("--publish", action="store_true", help="with --on --detach, publish pending metadata after launch")
         p.add_argument("--detached-to", help=argparse.SUPPRESS)
         mode = p.add_mutually_exclusive_group()
         mode.add_argument("--dry-run", action="store_true", help="show the plan and exit successfully if feasible")
