@@ -108,6 +108,55 @@ for an executor with `--needs derived/features` or `--needs laptop/r42:ckpt/best
 the named model's digest. Remote jobs use `kx.data_dir()` or `kx.output` for the staged files. Credentials stay on the
 workspace. `kx gc` does not delete shared objects.
 
+## Moving a run between machines
+
+Suppose a probe on the laptop used another run's model and a directory of derived features.
+
+```bash
+kx exec --probe --needs r7:model.pt --needs derived/features -- python scripts/train.py  # r42
+kx check r42
+git push                         # publish the branch containing the base commit
+kx pin r7 model.pt
+kx pin data derived/features
+kx pin r42 code                  # review the patch and untracked files before sharing
+kx storage list --pending
+kx push
+kx check r42 --shared
+```
+
+On the other machine, get the code, log and matching Kaggle data. Review the recorded command and any probe
+files before running them. Use `kx fetch laptop/r42 code` to inspect the probe locally.
+
+```bash
+git fetch
+kx pull
+kx check laptop/r42
+kx rerun laptop/r42 --dry-run
+kx rerun laptop/r42 --yes
+```
+
+`kx check` hashes local probe files and recorded inputs without downloading anything. It checks the Kaggle
+manifest and file sizes. Use `--needs` for an exact byte check of a specific data file. In JSON, `ready`
+means the recorded dependencies are present here. `fetchable` also accepts missing files with matching
+published manifests. `shared` checks the run record, remote code branches and file manifests against the last
+fetched Git state. It cannot confirm live storage access. `--shared` uses that result for the exit status.
+Refresh refs with `git fetch` before relying on it. Run `kx history verify` separately to verify the whole log.
+
+With `--yes`, kx fetches missing published inputs and verifies them before launching the command. An input
+read as `kx.output("r7", "model.pt")` still uses the original run's UID even if the second machine has its own
+`r7`. Keep using permanent names in new scripts and prose. A changed input blocks the run. Recover the exact
+file from the original machine or a backup. Pin outputs you want to inspect or reuse separately.
+
+Local replay builds an isolated environment with `uv sync --frozen` when the restored project contains
+both `uv.lock` and `pyproject.toml`. Without a lock, it uses the usual project Python. Executors use their normal
+Python or uv setup. The current kx installation, accelerator, drivers, host settings and external data can
+affect the result. A recorded seed documents how the script ran. Your training code controls the random generators.
+Commands launched from stdin or a notebook may have no reusable entry point. Prefer a repository script.
+
+Earlier v3 runs keep their existing IDs and files. kx can check their commit and saved patch ID. It warns
+when the working directory or input list is unknown and assumes the repo root and no declared inputs.
+Recover missing patches from the original store. A patch ID alone cannot reconstruct uncommitted code.
+
 ## Upgrading and recovery
 
 ### Existing v3 projects
@@ -119,7 +168,8 @@ workspace. `kx gc` does not delete shared objects.
 3. If you already share v3 logs through `share`, run `kx sync --ledger` on each machine and once more on the
    publishing machine **before** the first Git exchange. Keep a distinct machine name on each. Skip this step
    for projects that have only local logs.
-4. Upgrade all writers to kx 3.2 together. Keep the same project folder. On first open, kx rebuilds `cache.sqlite` from
+4. For projects predating Git sharing, upgrade all writers to kx 3.2 or newer together.
+   Keep the same project folder. On first open, kx rebuilds `cache.sqlite` from
    `log/<user>@<machine>.jsonl`. Old log lines stay intact. The same legacy entries get the same UIDs on
    each machine. Existing v3 names, run folders, notes, tasks and findings remain valid.
    Older kx versions will refuse the newer cache format.

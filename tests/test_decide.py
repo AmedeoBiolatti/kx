@@ -33,6 +33,14 @@ def needs(capsys, kind=None):
     return [x for x in st["needs_you"] if kind is None or x["kind"] == kind]
 
 
+def test_generated_names_do_not_request_another_approval():
+    from kx.board.decide import asks_person
+    for on in ("submission:S1-young-orca", "run:r0007-young-bear", "task:T1-young-day"):
+        assert not asks_person({"status": "waiting", "waiting_on": on})
+    for on in ("Can you review?", "Your call", "Needs a human", "Please sign in manually", "person: approve?"):
+        assert asks_person({"status": "waiting", "waiting_on": on})
+
+
 def test_approve_previews_sends_and_the_task_waits_on_the_score(comp, fake_kaggle, capsys, monkeypatch):
     r = submittable(comp)
     code, t = run_kx("task", "add", "submit the baseline", capsys=capsys)

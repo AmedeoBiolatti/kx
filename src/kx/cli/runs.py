@@ -14,6 +14,7 @@ from kx.cli.common import Out, S
 from kx.ledger import blobs, config, refs
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, loads, norm_tags
+from kx.runs.environment import repeat_key
 from kx.views.text import ago, bold, dim, dur, num, score, table, trunc, width
 
 
@@ -28,9 +29,7 @@ def _config_arg(s: str | None):
         raise KxError(f"--config must be JSON or @file.json ({e})") from None
 
 
-def cmd_exec(a):
-    from kx.runs.execute import run_command
-    cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
+def choose_host(a):
     from kx import sandbox
     if not a.on and sandbox.role() == "workspace":  # a workspace runs no project code: its runs go to an executor
         a.on = sandbox.machine().get("default_host")
@@ -43,15 +42,9 @@ def cmd_exec(a):
         if a.on:
             print(f"kx: this project's runs happen on {', '.join(rules.run_hosts(comp))} (comp.yaml runs.on): "
                   f"running on {a.on}", file=sys.stderr)
-    if a.on:
-        from kx.remote.execute import run_remote
-        run_id, code = run_remote(cmd, a.on, hypothesis=a.hypothesis, kind="probe" if a.probe else "experiment",
-                                  config=_config_arg(a.config), tags=a.tag or (), group=a.group, seed=a.seed,
-                                  parent=a.parent, timeout=a.timeout, gpus=a.gpus or 0,
-                                  detach=a.detach, echo=not a.json, needs=a.needs or (), task=a.task)
-        return _ran(run_id, code, host=a.on, detached=a.detach)
-    if a.detach:
-        return _detach(a)
+
+
+def on_started(a):
     started = None
     if a.detached_to:  # the background half of kx exec --detach
         import signal
@@ -64,10 +57,27 @@ def cmd_exec(a):
             tmp = Path(a.detached_to + ".tmp")
             tmp.write_text(str(run_id))
             tmp.replace(a.detached_to)
+    return started
+
+
+def cmd_exec(a):
+    from kx.runs.execute import run_command
+    cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
+    choose_host(a)
+    if a.on:
+        from kx.remote.execute import run_remote
+        run_id, code = run_remote(cmd, a.on, hypothesis=a.hypothesis, kind="probe" if a.probe else "experiment",
+                                  config=_config_arg(a.config), tags=a.tag or (), group=a.group, seed=a.seed,
+                                  parent=a.parent, timeout=a.timeout, gpus=a.gpus or 0,
+                                  detach=a.detach, echo=not a.json, needs=a.needs or (), task=a.task)
+        return _ran(run_id, code, host=a.on, detached=a.detach)
+    if a.detach:
+        return detach(a)
+    started = on_started(a)
     run_id, code = run_command(cmd, hypothesis=a.hypothesis, kind="probe" if a.probe else "experiment",
                                config=_config_arg(a.config), tags=a.tag or (), group=a.group, seed=a.seed,
                                parent=a.parent, timeout=a.timeout, gpus=a.gpus or 0,
-                               echo=not a.json and not a.detached_to, started=started, task=a.task)
+                               echo=not a.json and not a.detached_to, started=started, task=a.task, needs=a.needs or ())
     return _ran(run_id, code)
 
 
@@ -85,16 +95,17 @@ def _ran(run_id: str, code: int, **extra) -> Out:
 DETACH_START_S = 120  # how long kx exec --detach waits for its background half to create the run
 
 
-def _detach(a):
+def detach(a, *, resolved=None):
     """kx exec --detach on this machine: the same command line runs in a session of its own (it outlives this process
     and the terminal); this returns once its run exists, or with the error that kept it from starting."""
     import subprocess
     import tempfile
     import time
     from kx.cli import common
-    n = len(common.ARGV) - len(a.cmd)
-    head, tail = [x for x in common.ARGV[:n] if x not in ("--detach", "--json")], common.ARGV[n:]
-    at = head.index("exec") + 1
+    args = resolved or common.ARGV
+    n = len(args) - len(getattr(a, "cmd", ()))
+    head, tail = [x for x in args[:n] if x not in ("--detach", "--json")], args[n:]
+    at = head.index(a.command) + 1
     tmp = Path(tempfile.mkdtemp(prefix="kx-detach-"))
     started, log = tmp / "run", tmp / "log"
     child = [sys.executable, "-m", "kx", *head[:at], "--detached-to", str(started), *head[at:], *tail]
@@ -182,7 +193,9 @@ def cmd_runs(a):
                 d["curves"] = curve_names(st.run_dir(r["id"]))
             if a.config:
                 d.update(config=loads(r["config"]), metrics=loads(r["metrics"]), seed=r["seed"], group=r["grp"], n=r["n"],
-                         git_sha=r["git_sha"], command=loads(r["command"]) if (r["command"] or "").startswith("[") else r["command"])
+                         git_sha=r["git_sha"], git_dirty=bool(r["git_dirty"]), patch=r["patch"],
+                         repeat_key=repeat_key(loads(r["env"])),
+                         command=loads(r["command"]) if (r["command"] or "").startswith("[") else r["command"])
             if reader:
                 d["cols"] = reader.row(r)
                 data.append(d)
@@ -217,6 +230,7 @@ def cmd_show(a):
         d["shared_files"] = blobs.listing(st, r["uid"])
         for k in ("config", "env", "metrics"):
             d[k] = loads(d[k])
+        d["repeat_key"] = repeat_key(d["env"])
         d["command"] = loads(r["command"]) if r["command"] and r["command"].startswith("[") else r["command"]
         d["scores"] = [{"protocol": s["protocol_id"], "value": s["value"], "se": s["se"], "n": s["n"],
                         "breakdown": loads(s["breakdown"])} for s in st.scores_for(r["id"])]
@@ -244,6 +258,10 @@ def cmd_show(a):
              f"  {d['hypothesis'] or ''}"]
     cmd = " ".join(map(shlex.quote, d["command"])) if isinstance(d["command"], list) else d["command"]
     lines.append(dim(f"  {d['permanent']}"))
+    recipe = (d["env"] or {}).get("replay", {})
+    if d["parent"] and recipe.get("source"):
+        action = "promoted" if recipe.get("action") == "promote" else "rerun"
+        lines.append(dim(f"  {action} from {d['parent']} · kx compare {d['parent']} {d['run']}"))
     lines.append(dim(f"  git {(d['git_sha'] or '-')[:10]}{'+dirty' if d['git_dirty'] else ''} on {d['git_branch'] or '-'}"
                      f" · {cmd}" + (f" · on {d['remote']['host']}" if d["remote"] else "")))
     if d["finished"]:
@@ -579,7 +597,7 @@ def register(cmd, group, action):
     s.add_argument("--detach", action="store_true", help="return once it started; it goes on in the background "
                    "(kx wait R; with --on: kx remote follow / sync)")
     s.add_argument("--detached-to", help=argparse.SUPPRESS)
-    s.add_argument("--needs", action="append", metavar="PATH", help="with --on: stage a data path (derived/fp-v1) "
+    s.add_argument("--needs", action="append", metavar="PATH", help="record and stage a data path (derived/fp-v1) "
                    "or one run output (laptop/r42:ckpt/best.pt) for kx.output, repeatable")
     s.add_argument("cmd", nargs=argparse.REMAINDER)
     s = cmd("runs", cmd_runs, "recent runs, newest first (or the runs named), with --cols what you want of each")

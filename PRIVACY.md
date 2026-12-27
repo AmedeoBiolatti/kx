@@ -22,6 +22,10 @@ The local store holds the ledger and files. Actions you choose can send informat
   and selected inputs. kx brings results back to the workspace. A Colab connection uses a separate Google OAuth
   login for the Colab API. The refresh token stays in the local kx configuration. The runtime receives no
   rclone configuration from kx. Treat any variables you add to a host's `env` as visible to that host.
+- **Replay.** Run records include the relative working directory and the names, identities and checksums of
+  recorded inputs. Full package inventories and probe archives stay in the local store unless explicitly
+  shared. A probe can include untracked files. Review them before pinning or promoting. Only replay trusted
+  code. A local replay can access your files and credentials just like a local `kx exec`.
 - **Other services.** Kaggle actions use your Kaggle credentials. Configured workers use their harness providers.
   If enabled, ntfy receives notice text, which can include task, run or submission names and pending requests.
 

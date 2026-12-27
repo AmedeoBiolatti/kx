@@ -126,20 +126,29 @@ def _signal_group(p, sig) -> None:
 
 def run_command(cmd: list[str], *, hypothesis: str | None = None, kind: str = "experiment", config=None,
                 tags=(), group=None, seed=None, parent=None, echo: bool = True, timeout=None, gpus: int = 0,
-                started=None, task=None) -> tuple[int, int]:
+                started=None, task=None, needs=(), replay=None) -> tuple[int, int]:
     """Run cmd as a tracked run; returns (run id, exit code). started(run id) is called once the run exists."""
     if not cmd:
         raise KxError("nothing to run", fix="kx exec [options] -- <command> ...")
     from kx.runs.progress import number
     if timeout is not None and (not number(timeout) or timeout <= 0):
         raise KxError("timeout must be finite and positive")
+    from kx.ledger.config import load
+    from kx.runs import inputs
+    items = inputs.collect(load(), needs) if replay is None else replay["items"]
     act = tracking.begin(hypothesis or " ".join(cmd), config, parent=parent, tags=tags, group=group, seed=seed,
-                         kind=kind, command=cmd, gpus=gpus, task=task)
+                         kind=kind, command=cmd, gpus=gpus, task=task, items=items, replay=replay)
     r = act.run
     if started is not None:
         started(r.id)
     env = project_python_env({**os.environ, "KX_RUN_ID": str(r.id), "KX_RUN_DIR": str(r.dir),
-                              "KX_RUN_UID": r.uid, "KX_RUN_REF": r.permanent}, None)
+                              "KX_RUN_UID": r.uid, "KX_RUN_REF": r.permanent}, replay["root"] if replay else None)
+    if replay:
+        # A project's editable install may point at the main checkout. Import the restored tree first.
+        tree = replay["root"]
+        paths = [str(tree / "src"), str(tree.parent / "python")]
+        env["PYTHONPATH"] = os.pathsep.join(paths + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+        env["UV_PROJECT_ENVIRONMENT"] = str(tree / ".venv")
     env = with_capture(env)
     code, error = None, None
     began = time.monotonic()

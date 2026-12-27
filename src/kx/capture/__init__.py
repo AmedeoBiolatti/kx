@@ -41,6 +41,10 @@ def enabled() -> bool:
     return os.environ.get("KX_CAPTURE", "").lower() not in ("off", "0", "false", "no")
 
 
+def active_uid():
+    return _active.uid if _active is not None else None
+
+
 def set_active(run):
     """kx.run's run in this process (None when it ends): what is captured goes there."""
     global _active, _recorder

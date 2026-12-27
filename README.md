@@ -101,6 +101,33 @@ in its own session (stop it with `kill PID`: it is recorded as failed); then `kx
 - To compare runs well, put every setting in `config=` and the seed in `seed=`, and log curves with a counter
   beside them (`r.step(i, loss=..., samples=n)`).
 
+### Repeat a result or promote a probe
+
+```bash
+kx check r42                       # check this checkout offline
+kx check r42 --shared              # check the last fetched Git refs and published files
+kx rerun r42                       # preview the command and dependencies
+kx rerun r42 --yes                 # new run, linked to r42
+kx rerun laptop/r42 --on gpu --detach --yes
+kx promote r42                     # preview the branch and untracked files
+kx promote r42 --branch features-v2 --yes
+```
+
+Rerun restores the original Git commit, probe files and working directory in a disposable worktree. Promotion
+commits the restored probe on a new local branch (default `kx/promote/<run>`) and runs it as a clean experiment.
+Your checkout and the original run stay in place. The child records its own scores. Review the branch before
+pushing or merging it. Normal host restrictions, storage limits and budgets apply.
+
+Review commands and code from other machines before using `--yes`. A worktree isolates Git edits, but a local
+command still runs with your permissions. Both commands preview by default (exit 3). Use `--dry-run` for a
+preview that exits 0 when feasible. Both support `--json`, `--on HOST`, `--timeout SECONDS` and `--detach`.
+
+For a portable experiment, run a script from the repository, commit `uv.lock`, record the seed and config, and
+declare files with `kx exec --needs`. Local calls to `kx.output` during a tracked run also record their inputs.
+Ordinary file reads, external services and environment variables are outside this check. Readiness tells you
+what can be restored. Compare the new scores to test whether the result holds.
+See [moving a run between machines](docs/collab.md#moving-a-run-between-machines).
+
 ## Dashboard
 
 `kx dashboard` serves a local page (Status, Training, Runs, Tasks, Findings, Submissions) over the same data as
@@ -123,7 +150,9 @@ In [NextCode](https://github.com/AmedeoBiolatti/nextcode), the dashboard is one 
   runs that count steps differently; drag across a chart to zoom (double-click goes back). "Mean of repeats" draws
   runs with the same code, command and config but for the seed as one line with their range shaded ("+N repeats"
   on a run adds them). `#training/compare=r12,r15` links to it; ticking runs in the Runs tab or "Show in Training" on a run
-  opens it with them. Every page and drawer has its own link (`#runs/run=r12`, `#tasks/task=T7`, `#subs/sub=S3`)
+  opens it with them. Different patches and recorded inputs stay separate. **Check replay** in a finished
+  run's drawer verifies its files on demand and shows commands for missing pieces.
+  Every page and drawer has its own link (`#runs/run=r12`, `#tasks/task=T7`, `#subs/sub=S3`)
   and Back returns to the one before; `1`-`6` switch tabs, `/` filters the page.
 - **Runs** works like mlflow: every run with columns of its config keys and reported metrics (pick them under
   Columns), sorted by any column, and any two numbers plotted against each other (a setting against the score).

@@ -11,6 +11,7 @@ that can resume it.
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 from dataclasses import dataclass
 from functools import cache
@@ -121,8 +122,9 @@ def describe(request: Approval, asker: str | None = None) -> str:
 def asks_person(t: dict) -> bool:
     """A waiting task that waits on the person: a kx command, or words for a person."""
     on = t.get("waiting_on") or ""
+    # Match words, not fragments of generated IDs such as submission:S1-young-orca.
     return t.get("status") == "waiting" and not on.startswith(ANSWERED) and (
-        on.startswith("kx ") or any(w in on.lower() for w in ("human", "you", "manual", "person")))
+        on.startswith("kx ") or re.search(r"\b(?:humans?|person|manual(?:ly)?|you|your|yours|yourself)\b", on, re.I) is not None)
 
 
 def resumer(store: Store, task_id: str) -> str | None:

@@ -268,6 +268,12 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     return self._json(200, [describe(s, p) for s, p in self.comps.items()])
             root = self._root(q)
+            if parts[1] == "check":
+                # Hashing large inputs can take a while. Explicit paths let other requests keep the CLI lock.
+                from kx.ledger.store import Store
+                from kx.runs.checks import check
+                with Store(config.load(root)) as st:
+                    return self._json(200, check(st, need(q, "run")))
             with LOCK:
                 os.chdir(root)
                 if parts[1] == "history":
