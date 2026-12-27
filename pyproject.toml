@@ -19,3 +19,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kx"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"pyproject.toml" = "kx/setup/_source.toml"

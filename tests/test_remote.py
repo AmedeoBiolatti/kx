@@ -323,3 +323,18 @@ def test_kx_wait_copies_a_remote_run_back(box, comp, capsys):
     assert code == 0 and res["events"][0]["metric"] == "cv3"
     code, res = run_kx("wait", out["run"], "--poll", "0.2", "--timeout", "0.5", capsys=capsys)
     assert code == 0 and res["events"][0]["event"] == "done"
+
+
+def test_ship_only_the_kx_package_and_its_build_file(tmp_path):
+    from kx.remote import execute, hosts
+    from kx.setup import source
+    package, build = source.files()
+    target = tmp_path / "host" / "kx"
+    host = hosts.Host("local", local=True)
+    digest = execute.ship_kx(host.transport, str(target))
+    assert (target / "pyproject.toml").read_bytes() == build.read_bytes()
+    assert (target / "src/kx/__init__.py").read_bytes() == (package / "__init__.py").read_bytes()
+    assert (target / "src/kx/views/dashboard.html").is_file()
+    assert not list(target.rglob("__pycache__"))
+    assert [p.name for p in (target / "src").iterdir()] == ["kx"]
+    assert execute.ship_kx(host.transport, str(target)) == digest

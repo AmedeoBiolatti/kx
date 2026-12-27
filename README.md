@@ -25,7 +25,7 @@ You need git, [uv](https://docs.astral.sh/uv/), the Kaggle CLI logged in (`uv to
 
 ```bash
 git clone https://github.com/AmedeoBiolatti/kx && uv tool install --editable kx    # the kx command
-mkdir <competition-slug> && cd $_       # next to kx: competition repos sit beside it
+mkdir <competition-slug> && cd $_       # one repo per competition
 kx init                 # git repo, comp.yaml, docs, code skeleton, pyproject.toml, the ledger, data
 uv sync && git add -A && git commit -m init
 kx doctor               # Kaggle CLI and login, git, data, docs, the workers' harnesses
@@ -33,6 +33,8 @@ kx doctor               # Kaggle CLI and login, git, data, docs, the workers' ha
 
 For work across machines, choose a distinct `name` such as `laptop` in `~/.config/kx/machine.yaml` on each
 machine. The default is its hostname. See [Another machine](#another-machine) for Git and optional file storage.
+New projects use the ignored `.kx/kx` folder to link the installed kx package. Each clone can keep its own
+installation path and share the same `pyproject.toml` and `uv.lock`.
 After updating kx with `git pull` in the kx folder, run `kx init --no-data` in each competition repo to refresh
 `docs/kx.md` and the skills.
 
@@ -246,7 +248,7 @@ kx push                         # import first, then append this machine's unpub
 git clone <private-repo-url> competition
 cd competition
 kx init --no-data               # indexes the fetched history
-uv sync                         # use the same sibling kx checkout layout as on the laptop
+uv sync                         # install the project's locked dependencies
 kx status
 kx data                         # original competition files from Kaggle, when needed
 

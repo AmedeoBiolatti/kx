@@ -1,6 +1,7 @@
 """kx init: the folder layout it creates, reruns, and repos set up with the older layout."""
 
 import json
+import tomllib
 
 from kx.cli.main import main as kx_main
 from kx.kaggle import competition
@@ -77,6 +78,7 @@ def git_status(root):
 
 def test_custom_store_stays_local_to_one_clone(tmp_path, monkeypatch, capsys):
     from kx.board import tasks
+    from kx.setup import source
     monkeypatch.setattr(competition, "fetch", lambda slug: META)
     root = tmp_path / "demo"
     root.mkdir()
@@ -87,6 +89,10 @@ def test_custom_store_stays_local_to_one_clone(tmp_path, monkeypatch, capsys):
     chosen = "local [cache]"
     assert kx_main(["init", "--no-data", "--store", chosen]) == 0
     assert chosen not in (root / "comp.yaml").read_text()
+    project = (root / "pyproject.toml").read_text()
+    assert tomllib.loads(project)["tool"]["uv"]["sources"]["kx"] == {"path": ".kx/kx", "editable": True}
+    package, build = source.files()
+    assert (root / ".kx/kx/src/kx").resolve() == package and (root / ".kx/kx/pyproject.toml").resolve() == build
     with open_store() as st:
         assert st.comp.store == root / chosen
         task = tasks.add(st, "run locally")
@@ -100,10 +106,29 @@ def test_custom_store_stays_local_to_one_clone(tmp_path, monkeypatch, capsys):
     with open_store() as st:
         wt, _ = tasks.make_worktree(st, task)
         assert config.load(wt).store == st.comp.store
+        assert (wt / ".kx/kx/src/kx").resolve() == package
+    assert not (clone / ".kx").exists()
+    second = tmp_path / "another installation"
+    second.mkdir()
+    (second / "kx").mkdir()
+    (second / "pyproject.toml").write_text(build.read_text())
+    monkeypatch.setattr(source, "files", lambda: (second / "kx", second / "pyproject.toml"))
     monkeypatch.chdir(clone)
     custom = tmp_path / "external"
     assert kx_main(["init", "--no-data", "--store", str(custom)]) == 0
     assert config.load().store == custom and (custom / "cache.sqlite").is_file()
+    assert (clone / ".kx/kx/src/kx").resolve() == second / "kx"
+    assert (clone / "pyproject.toml").read_text() == project
     assert git_status(clone) == git_status(root) == ""
     with open_store() as st:
         assert tasks.listing(st) == []
+
+
+def test_init_leaves_an_existing_uv_source_untouched(comp):
+    project = comp / "pyproject.toml"
+    original = '[tool.uv.sources]\nkx = { path = "../kx", editable = true }\n'
+    project.write_text(original)
+    (comp / "docs").mkdir()
+    (comp / "docs/competition.md").touch()
+    assert kx_main(["init", "--no-data"]) == 0
+    assert project.read_text() == original and not (comp / ".kx/kx").exists()

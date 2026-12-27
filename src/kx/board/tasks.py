@@ -210,13 +210,15 @@ def _task_ref(store, t):
 def make_worktree(store: Store, t: dict) -> tuple[Path, str]:
     """Start from the local task branch, a fetched branch for the same UID, or the main checkout's HEAD."""
     from kx.ledger.config import worktrees_dir
+    from kx.setup import source
     main = store.comp.main_root
     name = f"{t['id']}-{slug(t['title'])}"
     path, branch = worktrees_dir(main) / name, f"task/{name}"
     if path.exists():
+        source.link(path)
         return path, t.get("branch") or (git.info(path) or {}).get("branch") or branch
     # A branch checked out on a different clone may have a completely different local T-number.
-    known, source = _task_ref(store, t)
+    known, ref = _task_ref(store, t)
     if t.get("branch"):
         branch = t["branch"]
     elif known:
@@ -227,14 +229,15 @@ def make_worktree(store: Store, t: dict) -> tuple[Path, str]:
     exists = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/heads/" + branch], cwd=main).returncode == 0
     if exists:
         cmd = ["git", "worktree", "add", str(path), branch]
-    elif known == branch and source.startswith("refs/remotes/"):
-        cmd = ["git", "worktree", "add", "--track", "-b", branch, str(path), source]
+    elif known == branch and ref.startswith("refs/remotes/"):
+        cmd = ["git", "worktree", "add", "--track", "-b", branch, str(path), ref]
     else:
         cmd = ["git", "worktree", "add", "-b", branch, str(path), "HEAD"]
     r = subprocess.run(cmd, cwd=main, capture_output=True, text=True)
     if r.returncode != 0:
         raise KxError(f"git worktree add failed: {(r.stdout + r.stderr).strip()}")
     from kx.kaggle import data
+    source.link(path)
     try:
         data.link(store.comp, path)
     except OSError:

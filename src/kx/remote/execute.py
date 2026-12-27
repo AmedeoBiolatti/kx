@@ -21,7 +21,6 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-import kx
 from kx.guard import actors, budgets, rules
 from kx.kaggle import data as _data
 from kx.ledger import config as _config
@@ -69,25 +68,17 @@ def _where(h: hosts.Host, slug: str, run: str | None = None) -> dict:
     return {"kx": f"{h.dir}/kx", "data": f"{base}/data"} | ({"job": f"{base}/runs/{run}", "path": f"{base}/runs/{run}"} if run else {})
 
 
-def _kx_source() -> Path:
-    root = Path(kx.__file__).resolve().parents[2]
-    if not (root / "pyproject.toml").exists() or not (root / "src" / "kx").is_dir():
-        raise KxError(f"kx is not installed from a source checkout ({root}): cannot copy it to the host",
-                      fix="install kx with `uv tool install --editable <kx repo>`, or set `python:` for the host "
-                          "to an interpreter that already has kx")
-    return root
-
-
 def ship_kx(t, dest: str) -> str:
-    """The kx sources on the host when they changed: runs import kx from them."""
-    src = _kx_source()
-    files = [src / "pyproject.toml", *sorted(p for p in (src / "src").rglob("*") if p.is_file() and "__pycache__" not in p.parts)]
-    digest = hashlib.sha256("\n".join(f"{p.relative_to(src)} {p.stat().st_size} {p.stat().st_mtime_ns}"
-                                      for p in files).encode()).hexdigest()[:16]
+    """Ship the same package and build metadata that uv uses on this machine."""
+    from kx.setup import source
+    package, build = source.files()
+    files = sorted(p for p in package.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    stamp = "\n".join(f"{p.relative_to(package)} {p.stat().st_size} {p.stat().st_mtime_ns}" for p in files)
+    digest = hashlib.sha256(build.read_bytes() + stamp.encode()).hexdigest()[:16]
     if (t.read(f"{dest}/.kx-hash") or "").strip() != digest:
         print("kx: copying the kx sources", file=sys.stderr)
-        t.push(src / "src", f"{dest}/src", delete=True, excludes=["__pycache__"])
-        t.push(src / "pyproject.toml", f"{dest}/pyproject.toml")
+        t.push(package, f"{dest}/src/kx", delete=True, excludes=["__pycache__", "_source.toml"])
+        t.push(build, f"{dest}/pyproject.toml")
         t.write(f"{dest}/.kx-hash", digest + "\n")
     return digest
 

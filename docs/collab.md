@@ -6,6 +6,11 @@ file in a synced folder. If the clone needs a different disk, pass `--store /loc
 The override stays in the clone's ignored `.kx/store.json`. It also works for repos with an older `store:` path
 in `comp.yaml`. Copy the complete store first if you are moving an existing installation.
 
+New projects use `kx = { path = ".kx/kx", editable = true }` under `[tool.uv.sources]`. `kx init --no-data`
+creates the ignored links to the local package. Task worktrees and executors set these up too. Older projects
+keep their existing configuration. To replace a machine-specific source path, change just that entry, rerun
+`kx init --no-data` and `uv lock`, and commit `pyproject.toml` and `uv.lock` together.
+
 ```mermaid
 flowchart LR
     A["Laptop · v3 logs and local cache"]
