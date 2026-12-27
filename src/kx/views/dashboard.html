@@ -7,62 +7,49 @@
 <style>
 :root {
   color-scheme: light;
-  --page: #f6f6f3; --surface: #ffffff; --raised: #ffffff; --sunken: #f3f3f0;
-  --ink: #111110; --ink-2: #52514e; --muted: #8a8983;
-  --grid: #ebeae5; --axis: #c9c8c0; --ring: rgba(17,17,16,0.09); --border: #e6e5df;
-  --accent: #2a78d6; --accent-ink: #1d5fae; --accent-soft: rgba(42,120,214,0.10);
-  --series-1: #2a78d6; --series-2: #e0702a; --series-3: #2f9e6d; --series-4: #8b5cf6; --series-5: #d1495b; --series-6: #b08900; --series-7: #0e8f9a; --series-8: #c2569b; --context: #bdbcb5;
-  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
-  --good-ink: #0b6b0b; --warn-ink: #8a5a00; --crit-ink: #a52a2a;
-  --good-soft: rgba(12,163,12,0.10); --warn-soft: rgba(250,178,25,0.16); --crit-soft: rgba(208,59,59,0.10);
-  --wash: rgba(42,120,214,0.06); --chip: #f0efeb;
-  --shadow: 0 1px 2px rgba(17,17,16,0.04), 0 1px 1px rgba(17,17,16,0.03);
-  --shadow-lg: 0 12px 32px rgba(17,17,16,0.14);
+  --page: #f5f7fa; --surface: #fff; --raised: #fff; --sunken: #f6f8fb;
+  --ink: #192339; --ink-2: #45536b; --muted: #627087;
+  --grid: #e9edf3; --axis: #cdd5e0; --ring: #5263df50; --border: #dfe5ee;
+  --accent: #4355d6; --accent-ink: #374bc7; --accent-soft: #edf0ff;
+  --series-1: #495de1; --series-2: #cf671b; --series-3: #099777; --series-4: #9454de; --series-5: #ce425e; --series-6: #a58100; --series-7: #0e8f9a; --series-8: #c2569b; --context: #94a4bc;
+  --good: #059669; --warning: #e3a124; --serious: #e46e46; --critical: #d03b4f;
+  --good-ink: #047455; --warn-ink: #915500; --crit-ink: #b3233c;
+  --good-soft: #e1f6ed; --warn-soft: #fff1d2; --crit-soft: #ffe8ec;
+  --wash: #5263df0b; --chip: #eef1f6;
+  --shadow: 0 1px 2px #17254806;
+  --shadow-lg: 0 12px 32px #17254821;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) {
-    color-scheme: dark;
-    --page: #0f0f0e; --surface: #181817; --raised: #20201e; --sunken: #141413;
-    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #8a8983;
-    --grid: #2a2a28; --axis: #3a3a37; --ring: rgba(255,255,255,0.09); --border: #2a2a28;
-    --accent: #3987e5; --accent-ink: #7fb2ef; --accent-soft: rgba(57,135,229,0.16);
-    --series-1: #3987e5; --series-2: #f08a46; --series-3: #3fb883; --series-4: #a07cf8; --series-5: #e8697a; --series-6: #d4ad2c; --series-7: #2bb3bf; --series-8: #e07cbd; --context: #5a5955;
-    --good-ink: #3ccf3c; --warn-ink: #f5c04a; --crit-ink: #f07a7a;
-    --good-soft: rgba(12,163,12,0.18); --warn-soft: rgba(250,178,25,0.16); --crit-soft: rgba(208,59,59,0.20);
-    --wash: rgba(57,135,229,0.10); --chip: #262624;
-    --shadow: none; --shadow-lg: 0 12px 32px rgba(0,0,0,0.5);
-  }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0f0f0e; --surface: #181817; --raised: #20201e; --sunken: #141413;
-  --ink: #f0efec; --ink-2: #c3c2b7; --muted: #8a8983;
-  --grid: #2a2a28; --axis: #3a3a37; --ring: rgba(255,255,255,0.09); --border: #2a2a28;
-  --accent: #3987e5; --accent-ink: #7fb2ef; --accent-soft: rgba(57,135,229,0.16);
-  --series-1: #3987e5; --series-2: #f08a46; --series-3: #3fb883; --series-4: #a07cf8; --series-5: #e8697a; --series-6: #d4ad2c; --series-7: #2bb3bf; --series-8: #e07cbd; --context: #5a5955;
-  --good-ink: #3ccf3c; --warn-ink: #f5c04a; --crit-ink: #f07a7a;
-  --good-soft: rgba(12,163,12,0.18); --warn-soft: rgba(250,178,25,0.16); --crit-soft: rgba(208,59,59,0.20);
-  --wash: rgba(57,135,229,0.10); --chip: #262624;
-  --shadow: none; --shadow-lg: 0 12px 32px rgba(0,0,0,0.5);
+  --page: #10141d; --surface: #191f2c; --raised: #222a3b; --sunken: #141a25;
+  --ink: #eaf0fb; --ink-2: #c4cfe2; --muted: #9daac1;
+  --grid: #293143; --axis: #414e65; --ring: #899bff65; --border: #313b4f;
+  --accent: #5264db; --accent-ink: #a4b3ff; --accent-soft: #283259;
+  --series-1: #8799ff; --series-2: #f79b54; --series-3: #3bc39e; --series-4: #b48bff; --series-5: #fb7990; --series-6: #debb4f; --series-7: #31c0c6; --series-8: #f38bcf; --context: #8293ac;
+  --good-ink: #54deac; --warn-ink: #f7c764; --crit-ink: #ff96a8;
+  --good-soft: #153a33; --warn-soft: #44351e; --crit-soft: #49232f;
+  --wash: #7e94ff14; --chip: #283144;
+  --shadow: none; --shadow-lg: 0 12px 32px #0006;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }  /* a page that grows a scrollbar does not shift sideways */
-body { margin: 0; background: var(--page); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; scroll-padding-top: 116px; }  /* a page that grows a scrollbar does not shift sideways */
+body { margin: 0; background: var(--page); color: var(--ink); font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
 select, input, button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* header */
-header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--border); }
-.bar { display: flex; align-items: center; gap: 12px; padding: 0 24px; height: 48px; max-width: 1440px; margin: 0 auto; }
-.brand { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--page); font: 700 13px/1 var(--mono); letter-spacing: -.02em; flex: none; }
-.comp { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+header { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--border); }
+.bar { display: flex; align-items: center; gap: 12px; padding: 0 30px; min-height: 64px; max-width: 1440px; margin: 0 auto; }
+.brand { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--ink); color: var(--surface); font: 750 17px/1 var(--mono); letter-spacing: -.08em; flex: none; }
+.comp { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 25%; }
 .comp .sub { max-width: 100%; }
-.comp select { field-sizing: content; min-width: 80px; appearance: none; -webkit-appearance: none; border: 0; background: transparent; padding: 0 18px 0 0; font-weight: 650; font-size: 14px; max-width: 320px; text-overflow: ellipsis; cursor: pointer;
+.comp select { field-sizing: content; min-width: 80px; appearance: none; -webkit-appearance: none; border: 0; background: transparent; padding: 0 18px 0 0; font-weight: 650; font-size: 15px; max-width: 100%; box-shadow: none; text-overflow: ellipsis; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 7px) 55%, calc(100% - 3px) 55%; background-size: 4px 4px; background-repeat: no-repeat; }
 select option { background: var(--raised); color: var(--ink); }  /* the open list: a transparent select would show it white */
-.comp .sub { color: var(--muted); font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comp .sub { color: var(--muted); font-size: 11.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spacer { flex: 1; }
 .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
 a.ext { color: var(--accent-ink); text-decoration: none; white-space: nowrap; }
@@ -81,49 +68,60 @@ td.nowrap { white-space: nowrap; }
 .h2sub a.ext { font-size: inherit; }
 .label a.ext { color: inherit; }
 .label a.ext:hover { color: var(--accent-ink); }
-.icon-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; color: var(--ink-2); }
+.icon-btn { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; color: var(--ink-2); }
 .icon-btn:hover { background: var(--wash); color: var(--ink); }
 .icon-btn svg { width: 15px; height: 15px; }
-nav { display: flex; gap: 2px; align-self: stretch; margin-left: 16px; overflow-x: auto; }
-nav button { position: relative; background: none; border: 0; padding: 0 10px; cursor: pointer; color: var(--ink-2); font-weight: 500; white-space: nowrap; border-radius: 6px 6px 0 0; }
-nav button:hover { color: var(--ink); }
-nav button[aria-selected=true] { color: var(--ink); font-weight: 600; }
-nav button[aria-selected=true]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--ink); }
+nav { display: flex; gap: 2px; align-self: stretch; margin-left: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+nav::-webkit-scrollbar { display: none; }
+nav button { position: relative; background: none; border: 0; padding: 0 11px; cursor: pointer; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+nav button:hover { color: var(--accent-ink); background: var(--wash); }
+nav button:focus-visible { outline-offset: -3px; }
+nav button[aria-selected=true] { color: var(--accent-ink); font-weight: 650; }
+nav button[aria-selected=true]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--series-1); }
 nav .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--warn-soft); color: var(--warn-ink); font-size: 11px; font-weight: 650; text-align: center; }
 
 /* layout */
-main { max-width: 1440px; margin: 0 auto; padding: 14px 24px 48px; }
-h2 { font-size: 12.5px; color: var(--ink); margin: 18px 0 6px; font-weight: 650; letter-spacing: .005em; display: flex; align-items: baseline; gap: 8px; }
+main { max-width: 1440px; margin: 0 auto; padding: 22px 30px 48px; }
+h2 { font-size: 15px; color: var(--ink); margin: 18px 0 6px; font-weight: 650; letter-spacing: -.015em; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 h2 .h2sub { color: var(--muted); font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 h2:first-child { margin-top: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); }
-.card.flush { padding: 2px 4px; }
+.card.flush { padding: 2px 4px; overflow-x: auto; }
 .grid { display: grid; gap: 16px; }
-.tiles { grid-template-columns: 1.4fr repeat(3, 1fr); }
-.cols { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: start; }
-.cols > div > h2:first-child { margin-top: 18px; }
-.stack > * + * { margin-top: 0; }
-@media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { header { padding-bottom: 0; } .bar { flex-wrap: wrap; height: auto; padding: 8px 14px 0; } nav { order: 5; width: 100%; margin-left: -10px; height: 38px; } .meta { display: none; } .kmenu { order: 4; } .kmenu .menu { left: 0; right: auto; } }
-@media (max-width: 640px) { .card.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card.stats .stat:nth-child(3) { border-left: 0; } .card.stats .stat:nth-child(n+3) { border-top: 1px solid var(--grid); } .need { grid-template-columns: 20px 1fr; } .need .actions { grid-column: 2; justify-content: flex-start; } .bar { padding: 10px 16px 0; } nav { padding: 6px 10px 0; } main { padding: 18px 16px 56px; } }
+/* Keep the tabs together when there isn't space beside the competition picker. */
+@media (max-width: 1190px) {
+  .bar { flex-wrap: wrap; gap: 6px 10px; padding: 10px 24px 0; }
+  .comp { max-width: min(60%, 440px); }
+  nav { order: 5; flex: 1 0 100%; margin-left: -10px; height: 39px; }
+}
+@media (max-width: 760px) {
+  .bar { padding: 10px 14px 0; gap: 5px 8px; }
+  .meta { display: none; }
+  .comp { flex: 1; max-width: none; }
+  .bar .spacer { display: none; }
+  .kmenu summary { padding: 4px; }
+  .kmenu .menu { right: -60px; }
+  nav { flex-basis: calc(100% + 28px); margin: 0 -14px; padding: 0 4px; height: 44px; }
+  nav button { padding: 0 10px; }
+  main { padding: 14px 12px 56px; }
+  html { scrollbar-gutter: auto; }
+}
 
 /* stat strip */
-.stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; margin-top: 10px; padding: 0; }
+.stats { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1fr; padding: 0; }
 .stat { padding: 10px 16px; min-width: 0; }
 .stat + .stat { border-left: 1px solid var(--grid); }
 .stat .label { color: var(--muted); font-size: 11.5px; }
 .stat .value { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; margin-top: 2px; white-space: nowrap; }
 .stat .value small { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
 .stat .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat.hero .value { font-size: 26px; color: var(--accent-ink); }
+
 /* tiles */
 .tile { display: flex; flex-direction: column; }
 .tile .label { color: var(--ink-2); font-size: 12px; font-weight: 500; }
 .tile .value { font-size: 22px; font-weight: 650; margin-top: 6px; letter-spacing: -.02em; line-height: 1.1; }
 .tile .value small { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
 .tile .sub { color: var(--muted); font-size: 12px; margin-top: auto; padding-top: 8px; overflow-wrap: anywhere; }
-.tile.hero { background: linear-gradient(160deg, var(--accent-soft), transparent 70%), var(--surface); }
-.tile.hero .value { font-size: 40px; }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -154,14 +152,14 @@ td.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-wid
 .status.serious { background: var(--warn-soft); color: var(--warn-ink); }
 .status.critical { background: var(--crit-soft); color: var(--crit-ink); }
 .status.active { background: var(--accent-soft); color: var(--accent-ink); }
-.status.active i { animation: pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: no-preference) { .status.active i { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .35; } }
 .verdict { white-space: nowrap; }
 .verdict small { color: var(--muted); margin-left: 4px; font-size: 11px; }
 
 /* needs you */
 .needs { border-left: 3px solid var(--warning); }
-.needs.clear { border-left-color: var(--good); display: flex; align-items: center; gap: 8px; padding: 7px 12px; color: var(--ink-2); }
+
 .need { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 10px; padding: 7px 0; align-items: center; border-bottom: 1px solid var(--grid); align-items: start; }
 .need:first-child { padding-top: 2px; }
 .need:last-child { border-bottom: 0; padding-bottom: 2px; }
@@ -179,7 +177,9 @@ td.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-wid
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.small { padding: 1px 8px; font-size: 12px; font-family: var(--mono); }
 select, input[type=search] { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 3px 8px; box-shadow: var(--shadow); }
-input[type=search] { min-width: 240px; }
+input[type=search] { min-width: min(240px, 100%); }
+select, input[type=search], .seg { max-width: 100%; }
+.seg { flex-wrap: wrap; }
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .filters label { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); }
 .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--chip); }
@@ -219,9 +219,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono
 .stale { opacity: .6; transition: opacity .2s; }
 
 /* drawer */
+html:has(.drawer.open) { overflow: hidden; }
+.drawer:focus { outline: none; }
+.drawer > table .id { overflow-wrap: anywhere; white-space: normal; }
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 9; }
 .scrim.open { opacity: 1; pointer-events: auto; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 100vw); background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); overflow-y: auto; padding: 0 26px 48px; z-index: 10; transform: translateX(105%); transition: transform .2s ease; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 100%); max-width: 100%; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); overflow-y: auto; padding: 0 26px 48px; z-index: 10; transform: translateX(105%); transition: transform .2s ease; }
 .drawer.open { transform: none; }
 .drawer.wide { width: min(1680px, 96vw); }
 .drawer.wide .sec, .drawer.wide .note, .drawer.wide dl.kv, .drawer.wide pre { max-width: 130ch; }
@@ -237,7 +240,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono
 .key-line.dotted { height: 0; background: none !important; border-top: 2px dotted; }
 .chart { position: relative; }
 .chart svg { display: block; overflow: visible; }
-.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; font-size: 12px; box-shadow: var(--shadow-lg); min-width: 140px; max-width: 320px; z-index: 3; }
+.tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; font-size: 12px; box-shadow: var(--shadow-lg); min-width: min(140px, 100%); max-width: min(320px, 100%); overflow-wrap: anywhere; z-index: 3; }
 .tip .v { font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tip .row { display: flex; align-items: center; gap: 8px; }
 .tip .t { color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
@@ -288,10 +291,6 @@ th.sel, td.sel { width: 1%; padding-right: 0; }
 .cmp-vals { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11.5px; margin: 1px 0 4px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .cmp-vals span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .cmp-vals b { font-weight: 600; color: var(--ink); }
-.suggest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 0; font-size: 12px; }
-.suggest .chip { cursor: pointer; border: 1px solid var(--border); font-family: var(--mono); }
-.suggest .chip:hover { background: var(--wash); border-color: var(--accent); }
-.suggest input[type=search] { min-width: 0; width: 160px; font-size: 12px; }
 .chg { background: var(--accent-soft); color: var(--accent-ink); border-radius: 3px; box-shadow: 0 0 0 2px var(--accent-soft); }
 .delta { display: block; font-size: 11px; color: var(--muted); }
 .cmp-table td { white-space: nowrap; }
@@ -300,7 +299,7 @@ th.sel, td.sel { width: 1%; padding-right: 0; }
 /* training: runs on the left, the shown ones' curves on the right */
 main.wide { max-width: none; }
 .ws { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
-.ws-side { position: sticky; top: 60px; max-height: calc(100vh - 72px); overflow-y: auto; padding: 0; }
+.ws-side { position: sticky; top: 78px; max-height: calc(100vh - 90px); overflow-y: auto; padding: 0; }
 .ws-head { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 10px 12px 8px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
 .ws-head input[type=search] { width: 100%; }
 .ws-filters { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -318,20 +317,22 @@ main.wide { max-width: none; }
 .ws-add:disabled { opacity: .4; cursor: default; }
 .ws-body { min-width: 0; flex: 1; }
 .ws-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ws-id { font: 600 12.5px var(--mono); background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); }
+.ws-id { max-width: 100%; overflow-wrap: anywhere; text-align: left; font: 600 12.5px var(--mono); background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); }
 .ws-id:hover { color: var(--accent-ink); text-decoration: underline; }
 .ws-score { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .ws-meta { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
 .ws-hyp { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ws-acts { display: flex; gap: 2px; align-items: center; flex: none; }
-.ws-mk { font-size: 11px; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 0 5px; cursor: pointer; visibility: hidden; }
-.ws-run:hover .ws-mk, .ws-mk:focus-visible { visibility: visible; }
-.ws-mk:hover { color: var(--accent-ink); border-color: var(--border); }
-.ws-foot { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--grid); font-size: 12px; }
+.ws-acts { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 4px; }
+.ws-acts:empty { display: none; }
+.ws-mk { font-size: 12px; color: var(--accent-ink); background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.ws-mk:hover, .ws-mk:focus-visible { text-decoration: underline; }
+.ws-empty { padding: 10px 12px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.ws-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--grid); font-size: 12px; }
 .ws-foot input { min-width: 0; width: 130px; font-size: 12px; }
 .ws-main { min-width: 0; }
 .ws-main > .curves-bar:first-child, .ws-main h2:first-child { margin-top: 0; }
 .ws-sec > summary { cursor: pointer; font-weight: 600; margin: 12px 0 8px; display: flex; align-items: center; gap: 8px; }
+@media (max-width: 1190px) { .ws-side { top: 115px; max-height: calc(100vh - 127px); } }
 @media (max-width: 900px) { .ws { grid-template-columns: minmax(0, 1fr); } .ws-side { position: static; max-height: 380px; } }
 .icon-btn.mini { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }
 details.table-view summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 6px; width: max-content; }
@@ -339,9 +340,11 @@ details.table-view summary { cursor: pointer; color: var(--muted); font-size: 12
 .offline { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; background: var(--raised); border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 8px; box-shadow: var(--shadow-lg); padding: 8px 14px; font-size: 12.5px; }
 .offline[hidden] { display: none; }
 /* needs you: what it is about, as links; the fix, copyable */
-.need .refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.need .refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; }
 .need .refs .btn.small { padding: 0 7px; }
 .copy { font: 11px var(--mono); color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; margin-left: 4px; cursor: pointer; vertical-align: 1px; }
+.portable { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0 12px; }
+.portable .copy { padding: 3px 7px; color: var(--ink-2); font: 12px/1.45 system-ui, sans-serif; margin: 0; }
 .copy:hover { color: var(--accent-ink); border-color: var(--accent); }
 /* a run's config and metrics: one key a row, several columns of them */
 .kvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 28px; }
@@ -360,29 +363,215 @@ details.table-view summary { cursor: pointer; color: var(--muted); font-size: 12
 .need .more .kv { margin: 0 0 8px; }
 .need .more .problems { color: var(--crit-ink); margin: 0 0 8px; }
 .need .more .row, .form .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-.needs .group { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; padding: 8px 0 2px; display: flex; align-items: center; gap: 8px; }
+.needs .group { font-weight: 600; padding: 8px 0 2px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .needs .group:first-child { padding-top: 0; }
 .need.advice .what { font-weight: 400; color: var(--ink-2); }
 textarea, input[type=text] { font: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; box-shadow: var(--shadow); width: 100%; box-sizing: border-box; }
 textarea { min-height: 54px; resize: vertical; }
 .btn[disabled] { opacity: .55; cursor: default; }
-.since .line { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 3px 0; }
-.since .line .k { color: var(--muted); font-size: 12px; padding-top: 1px; }
-.since a { cursor: pointer; }
-.form { margin-top: 10px; }
+.since .line { padding: 3px 0; overflow-wrap: anywhere; }
+.since .line .k:not(:empty) { display: block; color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 3px; }
+
+.form { margin: 10px 0 0; min-width: 0; }
 .form h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--ink-2); }
 .toast { position: fixed; right: 18px; bottom: 18px; z-index: 31; max-width: 520px; white-space: pre-wrap; background: var(--raised); border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; box-shadow: var(--shadow-lg); padding: 8px 14px; font-size: 12.5px; }
 .toast.bad { border-left-color: var(--critical); }
 .toast[hidden] { display: none; }
+/* The first screen answers what is winning, what is waiting, and what is running. */
+.text-link { border: 0; background: none; padding: 0; color: var(--accent-ink); cursor: pointer; font-weight: 550; text-align: left; }
+.text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.positive { color: var(--good-ink); font-weight: 600; }
+.attention { color: var(--warn-ink); font-weight: 550; }
+.summary, .overview { font-variant-numeric: tabular-nums; }
+.summary { padding: 16px 0; }
+.summary .stat { padding: 0 clamp(14px, 1.6vw, 24px); }
+.summary .stat .label { font-size: 13px; font-weight: 550; color: var(--ink-2); }
+.summary .label .text-link { color: inherit; }
+.summary .stat .value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: clamp(24px, 2.15vw, 32px); margin: 6px 0; letter-spacing: -.035em; }
+.summary .value button { font: inherit; letter-spacing: inherit; line-height: inherit; }
+.summary .value small { margin: 0; font-size: 14px; }
+.summary .stat .sub { font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
+.summary .sub .id { color: var(--ink-2); }
+.summary .positive { margin-left: 6px; }
+.overview { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(350px, 1fr); align-items: start; gap: 18px; margin-top: 16px; }
+.primary-col, .secondary-col { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
+.panel, .since { padding: 16px 18px; min-width: 0; }
+.panel-head, .panel-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.panel-head h2, .panel-title { font-weight: 650; letter-spacing: -.02em; font-size: 16px; }
+.panel-head h2 { margin: 0 auto 0 0; }
+.panel-head .text-link, .panel-head select, .panel-head .seg, .caption, .panel-title .dim { font-size: 12.5px; letter-spacing: 0; }
+.panel-title .dim { font-weight: 400; }
+.panel-head select { padding: 5px 8px; }
+.panel-head .seg button { padding: 3px 11px; }
+.caption { color: var(--muted); margin: -7px 0 13px; }
+.panel .scroll, .table-view { overflow-x: auto; }
+.panel td, .panel th { padding: 8px; }
+.panel td:first-child, .panel th:first-child { padding-left: 1px; }
+.panel td:last-child, .panel th:last-child { padding-right: 1px; }
+.panel th { font-size: 12px; font-weight: 500; }
+.panel td { vertical-align: middle; }
+.panel .id, .task-line .id { color: var(--accent-ink); font-weight: 550; }
+.results td.origin span { display: block; max-width: 15ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-2); font-size: 12.5px; }
+.results .ago { color: var(--muted); font-size: 12px; }
+.results .panel-head { margin-bottom: 4px; }
+.scores .legend { margin-top: 15px; }
+.scores .legend .key-line { height: 3px; }
+.scores .pick { margin-top: 12px; border-top: 1px solid var(--grid); padding-top: 12px; }
+.scores .pick .chip { font-size: 12px; }
+.scores .pick .dim { margin-right: 4px; }
+.scores .chart > div[role=slider] { border-radius: 6px; }
+.empty-scores p { margin: 6px 0; }
+.empty-scores .text-link { margin: 8px 0; }
+.public h2 .btn { flex: none; }
+.public > .grid > div { min-width: 0; }
+.card.needs { margin-top: 16px; padding: 12px 18px; }
+.needs h2 { margin: 0 0 5px; font-size: 14px; }
+.need { grid-template-columns: 20px minmax(0, 1fr) auto; align-items: baseline; }
+.need .more { margin-top: 10px; }
+.need .actions .btn { padding: 5px 14px; }
+.needs details summary { cursor: pointer; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.needs details .dim { font-weight: 400; }
+.needs .need + details { margin-top: 10px; }
+.needs details[open] .dim { white-space: normal; }
+.quiet { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.quiet .ok-dot { flex-shrink: 0; }
+.since summary { display: block; list-style: none; position: relative; cursor: pointer; padding-right: 16px; }
+.since summary::-webkit-details-marker { display: none; }
+.since summary::after { position: absolute; right: 2px; top: 6px; content: ""; height: 6px; width: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.since[open] summary::after { transform: rotate(225deg); top: 10px; }
+.since summary .panel-title { margin-bottom: 5px; }
+.since summary:hover .panel-title { color: var(--accent-ink); }
+.since .digest, .since .events { font-size: 13px; color: var(--ink-2); }
+.since .events { margin: 10px 0 12px; border-top: 1px solid var(--grid); }
+.work-line, .task-line, .share-line { width: 100%; padding: 9px 0; background: none; border: 0; text-align: left; display: block; }
+.task-line, button.work-line, .share-line { cursor: pointer; }
+.task-line + .task-line, .work-line + .work-line, .share-line + .share-line { border-top: 1px solid var(--grid); }
+.task-line:hover, button.work-line:hover, .share-line:hover { color: var(--accent-ink); background: var(--wash); }
+.task-line:last-child, .work-line:last-child, .share-line:last-child { padding-bottom: 2px; }
+.task-line, .run-desc, .share-line, .work-meta { display: flex; align-items: center; gap: 10px; }
+.task-line .id { min-width: 2.3ch; }
+.work-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.work-meta, .share-line { justify-content: space-between; }
+.work-meta { color: var(--muted); font-size: 12px; margin-top: 5px; }
+.work-meta strong { color: var(--accent-ink); }
+.work-line .progress { margin: 8px 0 2px; }
+.panel-head + .work-line, .panel-head + .share-line { padding-top: 0; }
+.share-line span { text-align: right; }
+.task-summary .caption { margin-bottom: 4px; }
+.panel .meter + .meter { margin-top: 16px; }
+.panel .meter .row { font-size: 13px; margin-bottom: 7px; }
+@media (max-width: 960px) {
+  .overview { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+  .primary-col, .secondary-col { display: contents; }
+  .overview .running { order: -5; }
+  .overview .scores, .overview .empty-scores { order: -4; }
+  .overview .since, .overview .quiet { order: -3; }
+  .overview .sharing { order: -2; }
+  .overview .public { order: 2; }
+}
+@media (max-width: 760px) {
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .summary .stat { padding: 12px; }
+  .summary .stat:nth-child(3) { border-left: none; }
+  .summary .stat:nth-child(n+3) { border-top: 1px solid var(--grid); }
+  .summary .stat .label, .summary .stat .sub { font-size: 12px; }
+  .summary .stat .value { font-size: clamp(20px, 5.7vw, 25px); gap: 2px 6px; margin: 4px 0; }
+  .summary .stat small { font-size: 12px; }
+  .panel, .since, .card.needs { padding: 13px; }
+  .need { grid-template-columns: 20px minmax(0, 1fr); }
+  .need .actions { grid-column: 2; margin-top: 6px; justify-content: flex-start; }
+  .results .origin, .results th:last-child, .results td:last-child { display: none; }
+  .panel-head .id { white-space: normal; }
+  .scores .panel-head select { max-width: 100%; }
+  .drawer { padding: 0 14px 36px; }
+  .drawer.wide { width: 100%; }
+  .curves, .kvgrid { grid-template-columns: minmax(0, 1fr); }
+  .toast { max-width: calc(100% - 36px); }
+}
+@media (prefers-reduced-motion: reduce) { .scrim, .drawer, .stale { transition: none; } }
+/* Sharing reuses the run drawer, including its refresh and deep links. */
+.share-info .kv { margin: 4px 0 14px; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+.share-info .kv dd { font: 12.5px/1.6 var(--mono); }
+.command-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 8px 0; border-top: 1px solid var(--grid); }
+.command-line .dim { font-size: 12.5px; margin-left: auto; }
+.file-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.file-filters input { flex: 1; width: 100%; padding: 7px 10px; }
+.file-filters .seg button { padding: 5px 9px; font-size: 12.5px; }
+.file-count, .file-meta { font-size: 12px; color: var(--muted); }
+.file-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content 116px; align-items: center; gap: 10px; border-top: 1px solid var(--grid); padding: 12px 0; }
+.file-list { margin: 8px 0; }
+.file-row .cmd { font-size: 13px; font-weight: 500; color: var(--ink); }
+.file-row .attention, .file-row .copy { justify-self: end; font-size: 12px; }
+.file-meta { overflow-wrap: anywhere; margin-top: 3px; }
+.file-row .copy, .command-line .copy { padding: 4px 8px; color: var(--accent-ink); font-family: inherit; }
+.file-row .attention { font-size: 11.5px; }
+@media (max-width: 560px) {
+  .command-line .dim { flex-basis: 100%; }
+  .file-row { grid-template-columns: 1fr auto; gap: 6px; justify-items: start; }
+  .file-info { grid-column: 1 / -1; min-width: 0; }
+  .file-filters .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+}
+/* Compact, labelled rows on a phone. Keep the desktop table for comparisons. */
+nav .short-tab { display: none; }
+@media (max-width: 760px) {
+  .mobile-list table, .mobile-list tbody { display: block; }
+  .mobile-list thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .mobile-list tr { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 10px 8px; border-bottom: 1px solid var(--grid); }
+  .mobile-list tr:last-child { border-bottom: 0; }
+  .mobile-list tr.click:hover { background: var(--wash); }
+  .mobile-list tr.click:hover td { background: none; }
+  .mobile-list tr td { border: 0; padding: 0; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .mobile-list tr td:empty, .mobile-list td:has(> span.dim:empty:only-child) { display: none; }
+  .mobile-list tr td.one, .mobile-list td[data-col="title"] {
+    flex-basis: 100%; max-width: 100%; white-space: normal; font-size: 13.5px; font-weight: 500;
+  }
+  .mobile-list td[data-col="latest"], .mobile-list td[data-col="why / error"] { font-size: 12.5px; font-weight: 400; }
+  .mobile-list .task-ttl { min-width: 0; }
+  .mobile-list td[data-col="score"], .mobile-list td[data-col="public" i] { font-weight: 600; }
+  .mobile-list td[data-col="#"]::before { content: "#"; color: var(--muted); }
+  .mobile-list td:is([data-col="n"], [data-col="by"], [data-col="took"], [data-col="public" i])::before {
+    content: attr(data-col) " "; color: var(--muted); font-weight: 400;
+  }
+  .mobile-list td[data-col="vs #1"] { margin-left: auto; }
+  .mobile-list td[data-col="owner"] { color: var(--muted); }
+  .mobile-list tr td.sel { width: auto; flex: none; }
+  .mobile-list .pickcell { padding: 2px; }
+  .mobile-list .pickbox { width: 16px; height: 16px; }
+  .filters { gap: 8px; }
+  .filters input[type=search] { flex: 1 1 180px; min-width: 0; }
+  .cmp-bar { flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  nav { gap: 0; justify-content: space-between; }
+  nav button { padding: 0 6px; font-size: 12.5px; }
+  nav .count { margin-left: 3px; min-width: 15px; padding: 0 4px; }
+  nav button[aria-selected=true]::after { left: 5px; right: 5px; }
+  nav .short-tab { display: inline; }
+  nav .long-tab { display: none; }
+}
+@media (max-width: 360px) {
+  nav button { padding: 0 4px; font-size: 12px; }
+  .bar { gap: 4px; }
+  .stat .value small { white-space: normal; }
+}
 </style>
-<script>try { const t = localStorage.getItem("kx-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { }  /* before the first paint: no flash of the other theme */</script>
+<script>
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  let pref;
+  try { pref = localStorage.getItem("kx-theme"); } catch (e) { }
+  document.documentElement.dataset.theme = pref || (systemTheme.matches ? "dark" : "light");
+}
+applyTheme();
+systemTheme.addEventListener("change", applyTheme);
+</script>
 </head>
 <body>
-<header>
+<header id="top">
   <div class="bar">
     <span class="brand" aria-hidden="true">kx</span>
     <div class="comp"><select id="comp" aria-label="Competition"></select><span class="sub" id="compsub"></span></div>
-    <nav role="tablist" id="tabs"></nav>
+    <nav role="tablist" id="tabs" aria-label="Dashboard"></nav>
     <span class="spacer"></span>
     <details class="kmenu" id="kmenu"><summary aria-label="Kaggle pages">Kaggle ▾</summary><div class="menu" id="klinks"></div></details>
     <span class="meta" id="updated"></span>
@@ -390,18 +579,19 @@ textarea { min-height: 54px; resize: vertical; }
     <button class="icon-btn" id="theme" title="Switch light / dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor"/></svg></button>
   </div>
 </header>
-<main id="main"></main>
+<main id="main" role="tabpanel"></main>
 <div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" aria-hidden="true"></aside>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Details" aria-hidden="true" tabindex="-1" inert></aside>
 <div class="offline" id="offline" role="status" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 "use strict";
 const TOKEN = "__KX_TOKEN__";
 let COMP = new URLSearchParams(location.search).get("comp") || "__KX_DEFAULT__";
+function plural(n, word) { return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`; }
 const TABS = [["status", "Status"], ["training", "Training"], ["runs", "Runs"], ["tasks", "Tasks"], ["findings", "Findings"], ["subs", "Submissions"]];
 let TAB = (location.hash.slice(1).split("/")[0]) || "status";
-const state = { compare: [], runsQuery: "", runsProtocol: "", runsMode: (() => { try { return localStorage.getItem("kx-runs-mode") || "all"; } catch (e) { return "all"; } })(), runsStatus: "all", runsN: 300, runsSort: { key: "n", dir: -1 }, colsOpen: false, scatter: {}, taskQuery: "", findQuery: "", tasksAll: false, tasksMode: "list", findAll: false, findTag: "", lbProtocol: "", histProtocol: "", metricQuery: "" };
+const state = { compare: [], runsQuery: "", runsProtocol: "", runsMode: (() => { try { return localStorage.getItem("kx-runs-mode") || "all"; } catch (e) { return "all"; } })(), runsStatus: "all", runsN: 300, runsSort: { key: "n", dir: -1 }, colsOpen: false, scatter: {}, taskQuery: "", findQuery: "", tasksAll: false, tasksMode: "list", findAll: false, findTag: "", lbProtocol: "", histProtocol: "", metricQuery: "", shortHistory: false, topResults: false };
 
 // -- tiny DOM helpers (text always via textContent) -----------------------------------------------------------
 function h(tag, attrs, ...kids) {
@@ -423,8 +613,8 @@ function s(tag, attrs) { const el = document.createElementNS(svgNS, tag); for (c
 const lastBody = new Map();
 let changes = 0;
 const CLOCK = /"(age_s|reset_in_s|days_left)": -?[\d.e+-]+/g;
-function api(path, opts) {
-  const sep = path.includes("?") ? "&" : "?", url = `/api/${path}${sep}comp=${encodeURIComponent(COMP)}`;
+function api(path, opts, comp = COMP) {
+  const sep = path.includes("?") ? "&" : "?", url = `/api/${path}${sep}comp=${encodeURIComponent(comp)}`;
   return fetch(url, opts).catch(() => {
     throw Object.assign(new Error("the kx dashboard server does not answer: was it stopped? (kx dashboard starts it)"), { offline: true });
   }).then(async r => {
@@ -444,11 +634,16 @@ function tickAgo() { for (const el of document.querySelectorAll(".ago[data-ts]")
 function copyBtn(text, label = "copy") {
   return h("button", { class: "copy", title: `Copy: ${text}`, onclick: e => {
     e.stopPropagation(); const b = e.currentTarget;
-    navigator.clipboard.writeText(text).then(() => { b.textContent = "copied"; setTimeout(() => { b.textContent = label; }, 1200); }, () => { b.textContent = "select it"; });
+    const manual = () => window.prompt("Copy this text", text);
+    if (!navigator.clipboard) return manual();
+    navigator.clipboard.writeText(text).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = label; }, 1200); }, manual);
   } }, label);
 }
+function portableId(ref, command) {
+  return h("div", { class: "portable" }, h("span", { class: "cmd" }, ref), copyBtn(ref, "Copy ID"), copyBtn(`${command} ${ref}`, "Copy command"));
+}
 function fmt(v, d = 4) { if (v == null) return "–"; if (typeof v !== "number") return String(v); const a = Math.abs(v); if (a >= 1e5) return v.toLocaleString(undefined, { maximumFractionDigits: 0 }); return Number(v.toPrecision(d)).toString(); }
-function score(v, se) { return v == null ? "–" : fmt(v) + (se != null ? ` ±${fmt(se, 2)}` : ""); }
+function score(v, se) { return v == null ? "–" : fmt(v, 6) + (se != null ? ` ±${fmt(se, 2)}` : ""); }
 function ago(ts) { if (!ts) return "–"; const s = (Date.now() - new Date(ts).getTime()) / 1000; return dur(s); }
 function dur(s) { if (s == null) return "–"; s = Math.max(0, s); if (s < 60) return `${s | 0}s`; if (s < 3600) return `${(s / 60) | 0}m`; if (s < 86400) return `${(s / 3600) | 0}h${String(((s % 3600) / 60) | 0).padStart(2, "0")}`; return `${(s / 86400) | 0}d${((s % 86400) / 3600) | 0}h`; }
 function compact(v) { const a = Math.abs(v); if (a >= 1e9) return fmt(v / 1e9, 3) + "B"; if (a >= 1e6) return fmt(v / 1e6, 3) + "M"; if (a >= 1e4) return fmt(v / 1e3, 3) + "K"; return fmt(v, 3); }
@@ -472,7 +667,7 @@ function table(headers, rows, onclick) {
   const t = h("table", {}, h("thead", {}, h("tr", {}, headers.map(([label, cls]) => h("th", { class: cls || "" }, label)))));
   const tb = h("tbody");
   rows.forEach((r, i) => tb.append(h("tr", { class: onclick ? "click" : "", onclick: onclick ? () => onclick(i) : null, tabindex: onclick ? "0" : null,
-    onkeydown: onclick ? (e => { if (e.key === "Enter") onclick(i); }) : null }, r.map((c, j) => h("td", { class: headers[j][1] || "" }, c)))));
+    onkeydown: onclick ? (e => { if (e.key === "Enter" && e.target === e.currentTarget) onclick(i); }) : null }, r.map((c, j) => h("td", { class: headers[j][1] || "", "data-col": headers[j][0] }, c)))));
   t.append(tb);
   return t;
 }
@@ -481,17 +676,23 @@ function table(headers, rows, onclick) {
 // min/max of data arrays without Math.min(...a): spreading a long run's points overflows the call stack
 function lo(a) { let m = Infinity; for (const v of a) if (v < m) m = v; return m; }
 function hi(a) { let m = -Infinity; for (const v of a) if (v > m) m = v; return m; }
+// Work in multiples of the step. An absolute epsilon swamps small losses, and adding a
+// sub-ULP step to a large offset can keep a floating-point loop on the same tick forever.
+function ticksBetween(low, high, step) {
+  const start = Math.ceil(low / step), count = Math.floor(high / step + 1e-10) - start + 1;
+  if (!Number.isSafeInteger(start) || !(count >= 0 && count <= 100)) return [low, high];
+  return Array.from({ length: count }, (_, i) => +((start + i) * step).toPrecision(15));
+}
 function niceTicks(lo, hi, n = 4) {
   if (lo === hi) { lo -= 1; hi += 1; }
   const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
   const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(st => st >= step0 * 0.7) || step0;  // about n ticks, not as few as 1
-  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step) out.push(+v.toPrecision(10));
-  return out;
+  return ticksBetween(lo, hi, step);
 }
 function intTicks(x0, x1, n) {  // whole numbers only: days, run numbers (a tick between two runs has no name)
   const raw = Math.max(1, (x1 - x0) / n), mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(st => st >= raw * 0.7) || raw);
-  const out = []; for (let v = Math.ceil(x0 / step) * step; v <= x1 + 1e-9; v += step) out.push(Math.round(v)); return out;
+  return ticksBetween(x0, x1, step);
 }
 const dayTicks = intTicks;
 function day(ts) { return new Date(ts).getTime() / 86400000; }
@@ -525,7 +726,7 @@ function thin(pts, X, maxPts) {
 // click or the button goes back to all of it.
 const zooms = new Map();
 let clipIds = 0;
-function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", title = "", tipTitle, refs = [], invertY = false, xTicks = null, yTickFmt = compact, xPad = 1, legend = true, nearest = false, zoomKey = null }) {
+function lineChart({ series, onPoint, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", title = "", tipTitle, refs = [], invertY = false, xTicks = null, yTickFmt = compact, xPad = 1, legend = true, nearest = false, zoomKey = null }) {
   const wrap = h("div", { class: "chart" });
   const all = series.flatMap(sr => sr.points);
   if (!all.length) { wrap.append(h("div", { class: "empty" }, "no data")); return wrap; }
@@ -545,8 +746,8 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
   ro.observe(plot);
   function draw(W) {
   plot.replaceChildren();
-  const H = height, m = { l: 52, r: 16, t: 10, b: 28 };
-  let x0 = lo(xs), x1 = hi(xs); const oneX = x0 === x1; if (oneX) { x0 -= xPad; x1 += xPad; }
+  const H = height, m = { l: 52, r: 16, t: 20, b: xLabel ? 32 : 24 };
+  let x0 = lo(xs), x1 = hi(xs); const oneX = x0 === x1; if (oneX) { const pad = Math.max(xPad, Math.abs(x0) * Number.EPSILON * 2); x0 -= pad; x1 += pad; }
   const z = zoomKey && zooms.get(zoomKey);
   let inView = ys;
   uniq = allUniq;
@@ -561,7 +762,8 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
   if (ylo === yhi) { const pad = Math.abs(ylo) * 0.1 || 1; ylo -= pad; yhi += pad; }  // one value: a range around it
   const yt = niceTicks(ylo, yhi);
   if (yt.length > 1) { const st = yt[1] - yt[0]; if (yt[yt.length - 1] < yhi) yt.push(+(yt[yt.length - 1] + st).toPrecision(10)); if (yt[0] > ylo) yt.unshift(+(yt[0] - st).toPrecision(10)); }  // a labelled tick past each end
-  const y0 = Math.min(yt[0], ylo), y1 = Math.max(yt[yt.length - 1], yhi);
+  const y0 = Math.min(yt[0] ?? ylo, ylo), y1 = Math.max(yt[yt.length - 1] ?? yhi, yhi);
+  m.l = Math.min(W / 3, Math.max(m.l, ...yt.map(v => String(yTickFmt(v)).length * 6.5 + 12)));
   const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r);
   const Y = v => invertY ? m.t + (v - y0) / ((y1 - y0) || 1) * (H - m.t - m.b) : H - m.b - (v - y0) / ((y1 - y0) || 1) * (H - m.t - m.b);
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title || series.map(x => x.name).join(", ") });
@@ -574,7 +776,7 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
     const tx = s("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" }); tx.textContent = label; svg.append(tx);
   }
   svg.append(s("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }));
-  let xt = oneX ? [xs[0]] : (xTicks || niceTicks)(x0, x1, Math.max(3, Math.min(6, Math.floor(W / 110)))).filter(v => v >= x0 && v <= x1 && !(xLabel && X(v) > W - m.r - 34));
+  let xt = oneX ? [xs[0]] : (xTicks || niceTicks)(x0, x1, Math.max(3, Math.min(6, Math.floor(W / 110)))).filter(v => v >= x0 && v <= x1);
   xt = xt.filter((v, i) => !i || xFmt(v) !== xFmt(xt[i - 1]));  // ticks finer than the format can show: one label each
   const lastY = { right: -1e9, left: -1e9 };
   for (const r of [...refs].sort((a, b) => Y(a.y) - Y(b.y))) {  // top to bottom: label on the right, else on the left, else none
@@ -584,9 +786,12 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
     lastY[side] = Y(r.y);
     const tx = s("text", { x: side === "right" ? W - m.r : m.l + 4, y: Y(r.y) - 4, "text-anchor": side === "right" ? "end" : "start", "font-size": 10.5, fill: r.color || "var(--muted)" }); tx.textContent = r.label; svg.append(tx);
   }
-  let prevX = null;
-  for (const v of xt) { if (xFmt(v) === prevX) continue; prevX = xFmt(v); const tx = s("text", { x: X(v), y: H - m.b + 16, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }); tx.textContent = xFmt(v); svg.append(tx); }
-  if (xLabel) { const tx = s("text", { x: W - m.r, y: H - 2, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" }); tx.textContent = xLabel; svg.append(tx); }
+  for (const v of xt) {
+    const label = String(xFmt(v)), x = Math.min(X(v), W - label.length * 3.3);
+    const tx = s("text", { x, y: H - m.b + 16, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" });
+    tx.textContent = label; svg.append(tx);
+  }
+  if (xLabel) { const tx = s("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }); tx.textContent = xLabel; svg.append(tx); }
   const clipId = `clip${++clipIds}`, clip = s("clipPath", { id: clipId });
   clip.append(s("rect", { x: m.l - 6, y: 0, width: W - m.l - m.r + 12, height: H - m.b + 4 }));  // a dot at the edge stays whole
   const lines = s("g", { "clip-path": `url(#${clipId})` });
@@ -594,6 +799,7 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
   for (const sr of series) {
     let pts = sorted.get(sr);
     if (sr.kind !== "band" && sr.kind !== "dots") pts = thin(pts, X, 2 * W);
+    if (!pts.length) continue;
     if (sr.kind === "band") {  // points [x, edge, other]: shaded between the two, dotted along the edge
       lines.append(s("path", { d: "M" + [...pts.map(p => `${X(p[0])},${Y(p[2])}`), ...[...pts].reverse().map(p => `${X(p[0])},${Y(p[1])}`)].join("L") + "Z", fill: sr.color, "fill-opacity": 0.1, stroke: "none" }));
       lines.append(s("path", { d: "M" + pts.map(p => `${X(p[0])},${Y(p[1])}`).join("L"), fill: "none", stroke: sr.color, "stroke-width": 1.5, "stroke-dasharray": "1.5 3.5", "stroke-linecap": "round", opacity: 0.7 }));
@@ -602,6 +808,10 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
     } else {
       let d = "";
       pts.forEach((p, i) => { if (i === 0) d += `M${X(p[0])},${Y(p[1])}`; else if (sr.kind === "step") d += `H${X(p[0])}V${Y(p[1])}`; else d += `L${X(p[0])},${Y(p[1])}`; });
+      if (sr.fill) {
+        const base = invertY ? m.t : H - m.b;
+        lines.append(s("path", { d: `${d}V${base}H${X(pts[0][0])}Z`, fill: sr.color, opacity: .065 }));
+      }
       lines.append(s("path", { d, fill: "none", stroke: sr.color, "stroke-width": sr.thin ? 1.5 : 2, "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": sr.dotted ? "1.5 3.5" : null, opacity: sr.aside ? 0.4 : null }));
       const last = pts[pts.length - 1];
       if (!sr.dotted && !sr.aside) lines.append(s("circle", { cx: X(last[0]), cy: Y(last[1]), r: 4, fill: sr.color, stroke: "var(--surface)", "stroke-width": 2 }));
@@ -610,7 +820,7 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
   }
   const cross = s("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
   svg.append(cross);
-  const hit = s("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent", tabindex: 0, class: zoomKey ? "hit" : null });
+  const hit = s("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent", class: zoomKey ? "hit" : null });
   const band = s("rect", { y: m.t, height: H - m.t - m.b, fill: "var(--accent)", "fill-opacity": 0.12, visibility: "hidden", "pointer-events": "none" });
   svg.append(band, hit);
   const toX = clientX => { const r = svg.getBoundingClientRect(); return Math.max(m.l, Math.min(W - m.r, (clientX - r.left) / r.width * W)); };
@@ -623,12 +833,19 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
       const a = drag, b = toX(e.clientX); drag = null; band.setAttribute("visibility", "hidden");
       if (Math.abs(b - a) > 6) { zooms.set(zoomKey, [fromX(Math.min(a, b)), fromX(Math.max(a, b))]); draw(W); }
     });
+    hit.addEventListener("pointercancel", () => { drag = null; band.setAttribute("visibility", "hidden"); });
     hit.addEventListener("dblclick", () => { if (zooms.delete(zoomKey)) draw(W); });
   }
   const tip = h("div", { class: "tip", style: "display:none" });
-  function show(clientX) {
+  let active = uniq.length - 1;
+  function indexAt(clientX) {
     const r = svg.getBoundingClientRect(), vx = (clientX - r.left) / r.width * W;
-    const best = nearestIn(uniq, x0 + (vx - m.l) / (W - m.l - m.r) * (x1 - x0));
+    const value = x0 + (vx - m.l) / (W - m.l - m.r) * (x1 - x0);
+    return bisect(uniq, nearestIn(uniq, value));
+  }
+  function show(index) {
+    active = Math.max(0, Math.min(uniq.length - 1, index));
+    const r = svg.getBoundingClientRect(), best = uniq[active];
     cross.setAttribute("x1", X(best)); cross.setAttribute("x2", X(best)); cross.setAttribute("visibility", "visible");
     tip.replaceChildren();
     tip.append(h("div", { class: "t" }, tipTitle ? tipTitle(best) : `${xLabel || "x"} ${xFmt(best)}`));
@@ -641,25 +858,53 @@ function lineChart({ series, height = 220, xFmt = fmt, yFmt = fmt, xLabel = "", 
     if (nearest) rows.sort((a, b) => b[1][1] - a[1][1]);  // runs overlaid: highest first, so the order reads as a ranking
     for (const [sr, p] of rows) tip.append(h("div", { class: "row" }, seriesKey(sr), h("span", { class: "v" }, yv(p)), h("span", { class: "dim" }, sr.name)));
     tip.style.display = "block";
-    const px = X(best) / W * r.width; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = "8px";
+    const px = X(best) / W * r.width;
+    tip.style.left = Math.max(0, Math.min(px + 12, r.width - tip.offsetWidth - 4)) + "px";
+    tip.style.top = "8px";
+    plot.setAttribute("aria-valuenow", active + 1);
+    plot.setAttribute("aria-valuetext", [tip.firstChild.textContent, ...rows.map(([sr, p]) => `${sr.name} ${yv(p)}`)].join(", "));
   }
-  hit.addEventListener("pointermove", e => {
-    if (drag != null) { const b = toX(e.clientX); band.setAttribute("x", Math.min(drag, b)); band.setAttribute("width", Math.abs(b - drag)); band.setAttribute("visibility", "visible"); }
-    show(e.clientX);
+  function hide() { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); }
+  hit.addEventListener("pointermove", e => show(indexAt(e.clientX)));
+  hit.addEventListener("pointerleave", hide);
+  if (onPoint) {
+    hit.style.cursor = "pointer";
+    hit.addEventListener("click", e => onPoint(uniq[indexAt(e.clientX)]));
+  }
+  // The plot is one tab stop, even for thousands of points. Replace handlers on resize.
+  plot.tabIndex = 0;
+  plot.setAttribute("role", "slider");
+  plot.setAttribute("aria-label", title + (onPoint ? ". Use arrows to explore, Enter to open." : ""));
+  plot.setAttribute("aria-valuemin", 1);
+  plot.setAttribute("aria-valuemax", uniq.length);
+  plot.setAttribute("aria-valuenow", active + 1);
+  plot.onfocus = () => show(active);
+  plot.onblur = hide;
+  plot.onkeydown = e => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") show(active - 1);
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") show(active + 1);
+    else if (e.key === "Home") show(0);
+    else if (e.key === "End") show(uniq.length - 1);
+    else if (onPoint && e.key === "Enter") onPoint(uniq[active]);
+    else return;
+    e.preventDefault();
+  };
+  if (zoomKey) hit.addEventListener("pointermove", e => {
+    if (drag == null) return;
+    const x = toX(e.clientX);
+    band.setAttribute("x", Math.min(drag, x)); band.setAttribute("width", Math.abs(x - drag)); band.setAttribute("visibility", "visible");
   });
-  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
-  hit.addEventListener("focus", () => { const r = svg.getBoundingClientRect(); show(r.left + r.width - 20); });
-  hit.addEventListener("blur", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
   plot.append(svg, tip);
   if (z) plot.append(h("button", { class: "btn unzoom", title: "Show all of it (or double-click the chart)", onclick: () => { zooms.delete(zoomKey); draw(W); } }, "reset zoom"));
   }
-  const tv = h("details", { class: "table-view", "data-open": title ? `table ${title}` : null }, h("summary", {}, "table"));  // stays open across refreshes
+  const tv = h("details", { class: "table-view", "data-open": title ? `table ${title}` : null }, h("summary", {}, "View data"));  // stays open across refreshes
   tv.addEventListener("toggle", () => {
     if (!tv.open || tv.childElementCount !== 1) return;
     const every = Math.ceil(allUniq.length / 500), rows = allUniq.filter((x, i) => i % every === 0 || i === allUniq.length - 1);  // a long curve: 500 rows of it
     if (every > 1) tv.append(h("div", { class: "count-note" }, `every ${every}th of ${allUniq.length.toLocaleString()} points`));
     tv.append(table([[xLabel || "x"], ...shown.map(sr => [sr.name, "num"])],
-      rows.map(x => [xFmt(x), ...shown.map(sr => { const p = at.get(sr).get(x); return p ? yv(p) : ""; })])));
+      rows.map(x => [xFmt(x), ...shown.map(sr => { const p = at.get(sr).get(x); return p ? yv(p) : ""; })]),
+      onPoint ? i => onPoint(rows[i]) : null));
   });
   wrap.append(tv);
   return wrap;
@@ -677,14 +922,22 @@ async function refreshDrawer(state = drawerState, auto = false) {
   state.loading = true;
   const before = changes;
   try {
-    const nodes = await state.build();
+    const nodes = await state.build(state);
     if (drawerState !== state) return;
+    if (state.permanent && state.hash) {
+      // Numbers remain local in the UI. A link pasted into a different clone must open the same item.
+      const hash = state.hash.split("=")[0] + "=" + encodeURIComponent(state.permanent);
+      if (hash !== state.hash) {
+        state.hash = hash;
+        history.replaceState(null, "", pageUrl(TAB, hash));
+      }
+    }
     setOffline(null);
     if (auto && state.drawn && changes === before && Date.now() - state.drawn < 300000) return;  // a redraw every 5 min at most keeps countdowns true
     state.drawn = Date.now();
     const scroll = drawer.scrollTop, f = document.activeElement;
     const keep = f && drawer.contains(f) && f.dataset.keep ? [f.dataset.keep, f.selectionStart, f.selectionEnd] : null;
-    drawer.replaceChildren(dhead(), ...[nodes].flat(Infinity));
+    drawer.replaceChildren(dhead(), ...[nodes].flat(Infinity).filter(n => n != null && n !== false));
     drawer.scrollTop = scroll;
     const again = keep && drawer.querySelector(`[data-keep="${keep[0]}"]`);  // typing in it while the run refreshes
     if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(keep[1], keep[2]); } catch (e) { } }
@@ -699,10 +952,16 @@ async function refreshDrawer(state = drawerState, auto = false) {
 }
 function openDrawer(build, hash, live = false, wide = false, push = true) {
   const nested = !!drawerState;  // one drawer opened from another replaces it: Back closes both
-  drawerState = { build, hash, live, loading: false, updated: 0 };
+  drawerState = { build, hash, live, loading: false, updated: 0,
+    returnTo: nested ? drawerState.returnTo : document.activeElement };
+  drawer.inert = false;
+  document.getElementById("top").inert = document.getElementById("main").inert = true;
   drawer.classList.toggle("wide", wide);
   drawer.replaceChildren(dhead(), h("div", { class: "empty" }, "loading…"));
   drawer.classList.add("open"); scrim.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
+  drawer.setAttribute("aria-label", hash?.startsWith("sharing=") ? "Sharing" : "Details");
+  drawer.scrollTop = 0;
+  drawer.focus?.({ preventScroll: true });
   if (hash) {
     const u = pageUrl(TAB, hash);
     if (push && !nested && location.search + location.hash !== u) { history.pushState(null, "", u); drawerPushed = true; }
@@ -713,6 +972,10 @@ function openDrawer(build, hash, live = false, wide = false, push = true) {
 // user: closed by hand (Esc, ✕, a click beside it), which takes back the history entry its opening added
 function closeDrawer(user = false) {
   if (!drawerState && !drawer.classList.contains("open")) return;
+  const returnTo = drawerState?.returnTo;
+  document.getElementById("top").inert = document.getElementById("main").inert = false;
+  drawer.inert = true;
+  returnTo?.focus?.({ preventScroll: true });
   syncPicks(); drawerState = null; drawer.classList.remove("open"); scrim.classList.remove("open"); drawer.setAttribute("aria-hidden", "true");
   if (user && drawerPushed) { drawerPushed = false; history.back(); }
   else { drawerPushed = false; history.replaceState(null, "", pageUrl(TAB)); }
@@ -726,7 +989,7 @@ document.addEventListener("keydown", e => {
     const q = (drawer.classList.contains("open") ? drawer : main).querySelector("input[type=search]");
     if (q) { e.preventDefault(); q.focus(); q.select(); }
   } else if (/^[1-9]$/.test(e.key) && TABS[+e.key - 1] && !drawer.classList.contains("open")) setTab(TABS[+e.key - 1][0]);  // 1-6: the tabs
-  else if (e.key === "r") drawer.classList.contains("open") ? refreshDrawer() : load();
+  else if (e.key === "r") refreshNow();
 });
 function errBox(e) { return h("div", { class: "err-banner" }, h("strong", {}, "Error: "), e.message, e.fix ? h("div", { class: "cmd" }, "fix: " + e.fix) : null); }
 function kv(pairs) { return h("dl", { class: "kv" }, pairs.filter(([, v]) => v != null && v !== "").map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])); }
@@ -954,11 +1217,12 @@ function numberGrid(obj) {
 async function showRun(ref, push = true) {
   const key = `${COMP} ${ref}`;
   let first = true;
-  openDrawer(async () => {
+  openDrawer(async sheet => {
     const seen = first && seenRuns.get(key);
     first = false;
     if (seen) refreshDrawer(drawerState);  // it is loading: it runs again with fresh data once this draw ends
     const r = seen || await fetchRun(ref);
+    sheet.permanent = r.permanent;
     seenRuns.delete(key); seenRuns.set(key, r);
     if (seenRuns.size > 6) seenRuns.delete(seenRuns.keys().next().value);
     const host = r.remote && r.remote.host;
@@ -970,7 +1234,7 @@ async function showRun(ref, push = true) {
         if (!state.compare.includes(r.run)) setSelection(state.compare.length < CMP_MAX ? [...state.compare, r.run] : [...state.compare.slice(0, CMP_MAX - 1), r.run]);
         showCompare(); } }, others ? `Compare with ${others} selected` : "Show in Training")), hyp];
     out.push(h("div", { class: "dim", style: "margin:6px 0 12px" }, `${r.kind} · by ${r.author || "–"} · `, agoEl(r.created),
-      r.task ? [" · ", h("a", { class: "ext", href: "#", onclick: e => { e.preventDefault(); showTask(r.task); } }, r.task)] : "", " ", copyBtn(`kx show ${r.run}`)));
+      r.task ? [" · ", textButton(r.task, () => showTask(r.task))] : "", portableId(r.permanent || r.run, "kx show")));
     const cur = curvesSection(r);
     const stats = runStats(r, cur.counters, cur.all);
     if (stats) out.push(stats);
@@ -978,7 +1242,7 @@ async function showRun(ref, push = true) {
     if (r.scores && r.scores.length) out.push(h("h2", {}, "Scores"), table([["protocol"], ["score", "num"], ["n", "num"]], r.scores.map(x => [h("span", { class: "id" }, x.protocol), score(x.value, x.se), x.n ?? ""])));
     if (cur.node) out.push(cur.node);
     const cmd = Array.isArray(r.command) ? r.command.join(" ") : r.command;
-    const details = kv([["git", (r.git_sha || "–").slice(0, 10) + (r.git_dirty ? " (dirty)" : "") + (r.git_branch ? ` on ${r.git_branch}` : "")], ["command", h("span", { class: "cmd" }, cmd || "")],
+    const details = kv([["git", (r.git_sha || "–").slice(0, 10) + (r.git_dirty ? " (dirty)" : "") + (r.git_branch ? ` on ${r.git_branch}` : "")], ["command", cmd ? h("span", { class: "cmd" }, cmd) : null],
       ["host", host], ["parent", r.parent ? rid(r.parent) : null], ["children", (r.children || []).join(", ") || null], ["tags", (r.tags || []).join(", ") || null], ["dir", h("span", { class: "cmd" }, r.dir)]]);
     if (cur.node) {
       const d = h("details", { class: "run-details", open: runDetailsOpen ? true : null }, h("summary", {}, "Command, git and paths"), details);
@@ -997,27 +1261,47 @@ async function showRun(ref, push = true) {
           o.preview.rows.map(row => row.map(c => typeof c === "number" ? fmt(c) : (c ?? ""))))));
     }
     const shown = new Set((r.objects || []).filter(o => o.kind === "table" && o.preview).map(o => o.path));  // tables above, not as files again
-    if (r.artifacts && r.artifacts.length) out.push(h("h2", {}, "Artifacts"), table([["file"], ["size", "num"]], r.artifacts.filter(a => !shown.has(a.path)).map(a => [h("span", { class: "id" }, a.path), bytes(a.bytes)])));
+    const shared = r.shared_files || [];
+    const listed = new Set(shared.filter(f => f.local && f.role !== "submission").map(f => f.path));
+    const artifacts = (r.artifacts || []).filter(a => !shown.has(a.path) && !listed.has(a.path));
+    if (artifacts.length) out.push(h("h2", {}, "Artifacts"), table([["file"], ["size", "num"]],
+      artifacts.map(a => [h("span", { class: "cmd" }, a.path), bytes(a.bytes)])));
+    if (shared.length) {
+      const missing = shared.filter(f => !f.local && !f.pending);
+      out.push(h("h2", {}, "Shared and pinned files", h("span", { class: "h2sub" }, plural(shared.length, "file"))),
+        h("div", { role: "list" }, shared.map(f => fileRow({ ...f, run: r.run, permanent: r.permanent }, false))));
+      if (missing.length && !shared.some(f => f.pending)) {
+        const cmd = "kx fetch " + r.permanent;
+        out.push(h("div", { class: "cmd" }, cmd, " ", copyBtn(cmd, "Copy fetch all")));
+      }
+    }
     const left = (r.remote && r.remote.on_host) || [];  // big files kept on the host until someone fetches them
     if (left.length) out.push(h("h2", {}, `Still on ${r.remote.host}`, h("span", { class: "h2sub" }, "big files stay there until fetched")),
-      table([["file"], ["size", "num"]], left.map(a => [h("span", { class: "id" }, a.path), bytes(a.bytes)])),
-      h("div", { class: "cmd", style: "margin-top:6px" }, `kx fetch ${r.run} ${left.length === 1 ? left[0].path : "[PATH ...]"}`));
+      table([["file"], ["size", "num"], [""]], left.map(a => [h("span", { class: "cmd" }, a.path), bytes(a.bytes),
+        copyBtn(fetchCommand(r.permanent || r.run, a.path), "Copy fetch")])));
     if (r.pushes && r.pushes.length) out.push(h("h2", {}, "On Kaggle"), table([["pushed"], ["what"], ["version", "num"], ["when", "num"]],
       r.pushes.map(p => [p.kind, p.url ? ext(p.url, p.target) : h("span", { class: "id" }, p.target), p.version ?? "", `${ago(p.created)} ago`])));
     out.push(noteForm(["note"], r.run, "What you see in it: a doubt, a lead, what to try next…"));
     return out;
-  }, `run=${ref}`, true, true, push);
+  }, `run=${encodeURIComponent(ref)}`, true, true, push);
 }
 
 // -- comparing runs: their curves overlaid, scores (with kx's paired test against a baseline), what differs ------------
 const CMP_MAX = 8;  // one color each
 const LIST_PAGE = 300;
-const cmp = { runs: new Map(), pairs: new Map(), list: null, listAt: 0, listing: null, protos: null, colors: new Map(), hidden: new Set(), query: "", scope: "shared", allConfig: false, n: LIST_PAGE, seeds: false };
+const cmp = { runs: new Map(), pairs: new Map(), list: null, listAt: 0, colors: new Map(), hidden: new Set(), query: "", scope: "shared", allConfig: false, n: LIST_PAGE, seeds: false };
 function loadSelection() {  // compareSaved: a selection was kept before (then an empty one stays empty)
   try { const v = localStorage.getItem(`kx-compare:${COMP}`); state.compareSaved = v != null; state.compare = JSON.parse(v || "[]").slice(0, CMP_MAX); } catch (e) { state.compare = []; }
 }
-function setSelection(v) { state.compare = [...new Set(v)].slice(0, CMP_MAX); try { localStorage.setItem(`kx-compare:${COMP}`, JSON.stringify(state.compare)); } catch (e) { } }
-function resetCompare() { cmp.runs.clear(); cmp.pairs.clear(); cmp.list = cmp.listing = null; cmp.listAt = 0; cmp.protos = null; cmp.colors.clear(); cmp.hidden.clear(); cmp.n = LIST_PAGE; }
+function setSelection(v) { state.compareSaved = true; state.compare = [...new Set(v)].slice(0, CMP_MAX); try { localStorage.setItem(`kx-compare:${COMP}`, JSON.stringify(state.compare)); } catch (e) { } }
+function clearTrainingData() {
+  cmp.runs.clear(); cmp.pairs.clear(); cmp.list = null; cmp.listAt = 0;
+  protosCache = null;
+}
+function resetCompare() {
+  clearTrainingData(); cmp.colors.clear(); cmp.hidden.clear(); cmp.query = ""; cmp.n = LIST_PAGE; zooms.clear();
+  ws.query = ""; ws.status = "all"; ws.live = false;
+}
 function runRef(v) { v = v.trim(); return /^r?\d+$/i.test(v) ? rid(parseInt(v.replace(/^r/i, ""), 10)) : v; }
 let paintSel = () => { };  // the Runs tab's selection bar, when it is shown
 function syncPicks() { document.querySelectorAll("input.pickbox").forEach(b => { b.checked = state.compare.includes(b.dataset.run); }); paintSel(); }
@@ -1037,32 +1321,26 @@ function cmpColor(run) {  // a run keeps its color while it stays in the compari
 }
 async function cmpRun(ref) {
   if (cmp.runs.has(ref)) return cmp.runs.get(ref);
-  const r = await fetchRun(ref);
-  if (r.status !== "running") cmp.runs.set(ref, r);  // a finished run does not change
+  const comp = COMP, r = await fetchRun(ref);
+  if (COMP === comp && r.status !== "running") cmp.runs.set(ref, r);
   return r;
 }
 async function cmpVerdicts(base, r) {  // kx compare: is r better than the baseline, per shared protocol
-  const key = `${base.run}:${r.run}`;
+  const comp = COMP, key = `${base.run}:${r.run}`;
   if (cmp.pairs.has(key)) return cmp.pairs.get(key);
   const d = await api(`compare?a=${encodeURIComponent(base.run)}&b=${encodeURIComponent(r.run)}`).catch(() => null);
   const out = Object.fromEntries(((d && d.comparisons) || []).map(c => [c.protocol, c]));
-  if (base.status !== "running" && r.status !== "running") cmp.pairs.set(key, out);
+  if (COMP === comp && d && base.status !== "running" && r.status !== "running") cmp.pairs.set(key, out);
   return out;
 }
-function cmpList() {  // recent runs with the curves each logs, for suggestions: what is at hand, fetched behind the charts
-  if (!cmp.listing && (!cmp.list || Date.now() - cmp.listAt > (cmp.list.some(r => r.status === "running") ? 15000 : 60000))) {
-    const comp = COMP, again = !!cmp.list;  // a refresh of a list already shown redraws the tab
-    const p = cmp.listing = api(`runs?n=${cmp.n}&curves=1&config=1`).then(l => { if (COMP === comp) { cmp.list = l; if (again && TAB === "training") load(); } })
-      .catch(() => { }).finally(() => { if (cmp.listing === p) { cmp.listing = null; cmp.listAt = Date.now(); } });
+async function cmpList() {
+  if (cmp.list && Date.now() - cmp.listAt < (ws.live ? 15000 : 60000)) return cmp.list;
+  const comp = COMP, list = await api(`runs?n=${cmp.n}&curves=1&config=1`);
+  if (comp === COMP) {
+    // A finished run can gain local curves from kx fetch or scores from kx pull.
+    cmp.list = list; cmp.listAt = Date.now(); cmp.runs.clear(); cmp.pairs.clear();
   }
-  return cmp.list || [];
-}
-// Runs whose curves overlap these the most (Jaccard on curve names), newest first among equals.
-function similarRuns(names, list, n = 10) {
-  return list.filter(r => !state.compare.includes(r.run) && r.curves && r.curves.length).map(r => {
-    const shared = r.curves.filter(k => names.has(k)).length;
-    return { r, shared, sim: shared / (names.size + r.curves.length - shared) };
-  }).filter(x => x.shared).sort((a, b) => b.sim - a.sim).slice(0, n);
+  return list;
 }
 function flatten(o, pre = "", out = {}) {
   for (const [k, v] of Object.entries(o || {})) {
@@ -1181,9 +1459,14 @@ function compareSections(runs, verdicts, refId) {
     return [r.run, Object.fromEntries(Object.keys(pts).map(k => [k, analyzeCurve(pts[k], times[k])]))]; }));
   const vis = runs.filter(r => !cmp.hidden.has(r.run));
   const charts = compareCharts(vis, an, vis.length);
+  const missing = vis.filter(r => (r.shared_files || []).some(f => f.path === "metrics.jsonl" && !f.local && !f.pending));
+  if (missing.length) out.push(h("div", { class: "card" }, h("h2", {}, "Curves available from shared storage"),
+    missing.map(r => h("div", { class: "command-line" }, textButton(r.run, () => showRun(r.run)), h("span", { class: "cmd" }, `kx fetch ${r.permanent} --records`),
+      copyBtn(`kx fetch ${r.permanent} --records`, "Copy"))),
+    h("span", { class: "dim" }, "Run the command in this competition, then refresh Training.")));
   if (charts) out.push(charts);
-  else out.push(h("div", { class: "card" }, h("div", { class: "empty" }, !vis.length ? "Every run is hidden from the charts: click a color on the left to show it."
-    : "These runs log no curves (r.step in kx.run). Their scores and config are below.")));
+  else if (!missing.length) out.push(h("div", { class: "card" }, h("div", { class: "empty" }, !vis.length ?
+    "Every run is hidden. Select a color to show it." : "No local curves for these runs. Use r.step() during training to log a curve.")));
 
   // scores, reported metrics and counters side by side; numbers after the baseline say how far from it they are
   const runHead = cls => runs.map(r => [h("span", { class: "id", style: "display:inline-flex;align-items:center;gap:5px" }, h("i", { class: "dot", style: `--c:${cmpColor(r.run)}` }), r.run), cls]);
@@ -1201,7 +1484,7 @@ function compareSections(runs, verdicts, refId) {
 
   // config and how each run was made: what differs from the baseline is marked
   const attrs = [["git", r => r.git_sha ? r.git_sha.slice(0, 10) + (r.git_dirty ? " (dirty)" : "") : null], ["branch", r => r.git_branch], ["command", r => Array.isArray(r.command) ? r.command.join(" ") : r.command],
-    ["host", r => r.remote && r.remote.host], ["by", r => r.author], ["task", r => r.task ? `${r.task}` : null], ["tags", r => (r.tags || []).join(", ") || null]];
+    ["origin", originOf], ["host", r => r.remote && r.remote.host], ["by", r => r.author], ["task", r => r.task ? r.task : null], ["tags", r => (r.tags || []).join(", ") || null]];
   const flat = runs.map(r => flatten(r.config));
   const cfgKeys = [...new Set(flat.flatMap(Object.keys))].sort();
   const lines = [...attrs.map(([k, f]) => ({ k, dim: true, vals: runs.map(f) })), ...cfgKeys.map(k => ({ k, vals: flat.map(c => c[k]) }))];
@@ -1247,45 +1530,59 @@ function wsRow(r, { on, i = 0, n = 0, sim, full }) {
     ? h("button", { class: "swatch", style: `--c:${cmpColor(r.run)}`, "aria-pressed": off ? "false" : "true", title: off ? "Show on the charts" : "Hide from the charts (it stays here)",
         "aria-label": `${off ? "Show" : "Hide"} ${r.run} on the charts`, onclick: stop(() => { off ? cmp.hidden.delete(r.run) : cmp.hidden.add(r.run); load(); }) })
     : h("button", { class: "ws-add", title: full ? `${CMP_MAX} runs shown, the most at once` : "Show on the charts", "aria-label": `Show ${r.run} on the charts`, disabled: full || null, onclick: stop(toggle) }, "+");
-  return h("div", { class: "ws-run" + (on ? " on" : "") + (full && !on ? " full" : ""), role: "listitem", "data-text": `${r.run} ${r.hypothesis || ""} ${r.task ? r.task : ""} ${r.host || ""} ${r.status} ${(r.curves || []).join(" ")}`.toLowerCase(),
+  return h("div", { class: "ws-run" + (on ? " on" : "") + (full && !on ? " full" : ""), role: "listitem", "data-text": `${searchRefs(r)} ${r.hypothesis || ""} ${r.task ? r.task : ""} ${r.host || ""} ${r.status} ${(r.curves || []).join(" ")}`.toLowerCase(),
       onclick: on || full ? null : toggle }, lead,
     h("div", { class: "ws-body" },
-      h("div", { class: "ws-top" }, h("button", { class: "ws-id", title: "Open the run", onclick: stop(() => showRun(r.run)) }, r.run), runState(r),
+      h("div", { class: "ws-top" }, h("button", { class: "ws-id", title: r.permanent || "Open the run", onclick: stop(() => showRun(r.run)) }, r.run), runState(r),
         on && !i && n > 1 ? h("span", { class: "chip", title: "the others' scores and config are compared with it" }, "baseline") : null,
         r.score ? h("span", { class: "ws-score", title: "score under the reference protocol" }, fmt(r.score.value)) : null),
-      h("div", { class: "ws-meta" }, agoEl(r.created), [t != null ? `${r.status === "running" ? "running for" : "ran"} ${dur(t)}` : null, r.host ? `@${r.host}` : null, r.task ? r.task : null, sim].filter(Boolean).map(x => " · " + x).join("")),
-      r.hypothesis ? h("div", { class: "ws-hyp", title: r.hypothesis }, r.hypothesis) : null),
-    on ? h("div", { class: "ws-acts" }, seedsOf(r).length && !full ? h("button", { class: "ws-mk", title: "Show the runs with the same kind, code and config as this one (the seed aside): its repeats",
-        onclick: stop(() => { setSelection([...state.compare, ...seedsOf(r)]); cmpChanged(); }) }, `+${seedsOf(r).length} repeats`) : null,
-      i ? h("button", { class: "ws-mk", title: "Compare the others' scores and config with this run", onclick: stop(() => { setSelection([r.run, ...state.compare.filter(x => x !== r.run)]); cmpChanged(); }) }, "make baseline") : null,
-      h("button", { class: "icon-btn mini", title: "Remove from the charts", "aria-label": `Remove ${r.run}`, onclick: stop(toggle) }, "✕")) : null);
+      h("div", { class: "ws-meta" }, agoEl(r.created), [t != null ? `${r.status === "running" ? "running for" : "ran"} ${dur(t)}` : null, r.host ? `@${r.host}` : originOf(r), r.task ? r.task : null, sim].filter(Boolean).map(x => " · " + x).join("")),
+      r.hypothesis ? h("div", { class: "ws-hyp", title: r.hypothesis }, r.hypothesis) : null,
+      on ? h("div", { class: "ws-acts" },
+        i ? h("button", { class: "ws-mk", "aria-label": `Make ${r.run} the baseline`,
+          onclick: stop(() => { setSelection([r.run, ...state.compare.filter(x => x !== r.run)]); cmpChanged(); }) }, "Make baseline") : null,
+        seedsOf(r).length && !full ? h("button", { class: "ws-mk", title: "Add runs with the same kind, code and config except for the seed",
+          onclick: stop(() => { setSelection([...state.compare, ...seedsOf(r)]); cmpChanged(); }) }, `+${seedsOf(r).length} repeats`) : null) : null),
+    on ? h("button", { class: "icon-btn mini", title: "Remove from the charts", "aria-label": `Remove ${r.run}`, onclick: stop(toggle) }, "✕") : null);
 }
 
+async function resolveSelection(picked) {
+  const rows = await Promise.all(picked.map(ref => cmpRun(ref).catch(e => {
+    if (e.status === 400) return { run: ref, missing: e.message, fix: e.fix };
+    throw e;
+  })));
+  // A local ID and its permanent alias can refer to one run. Keep unresolved links intact until a pull or removal.
+  return [...new Map(rows.map(r => [r.run, r])).values()];
+}
+function trainingUrl(selected) {
+  const refs = selected.map(r => encodeURIComponent(r.permanent || r.run));
+  return pageUrl("training", refs.length ? "compare=" + refs.join(",") : "");
+}
 async function renderTraining() {
-  if (!cmp.list) { cmpList(); await cmp.listing; }
-  const list = cmpList();
-  if (!state.compare.length && !state.compareSaved) {  // a first visit: the latest run that logs curves
-    const latest = list.find(r => r.curves && r.curves.length);
-    if (latest) setSelection([latest.run]);
+  const comp = COMP, list = await cmpList();
+  if (comp !== COMP || TAB !== "training") return [];
+  const latest = list.find(r => r.curves?.length);
+  if (!state.compare.length && !state.compareSaved && list.length) {
+    // An imported run still has scores and config before its files have been fetched.
+    setSelection([(latest || list.find(r => r.score) || list[0]).run]);
   }
-  const [got, protos] = await Promise.all([Promise.all(state.compare.map(ref => cmpRun(ref).catch(e => {
-    if (e.status === 400) return { run: ref, missing: e.message };  // no such run: it leaves the selection
-    throw e;  // the server is down or failed: the selection stays as it is
-  }))),
-    cmp.protos || api("protocols").then(p => (cmp.protos = p)).catch(() => ({ reference: {} }))]);
-  const missing = got.filter(r => r.missing), runs = got.filter(r => !r.missing);
-  if (missing.length) setSelection(runs.map(r => r.run));
+  const picked = state.compare;
+  const [selected, protos] = await Promise.all([resolveSelection(picked), protocolList()]);
+  if (comp !== COMP || TAB !== "training" || picked !== state.compare) return [];
+  const missing = selected.filter(r => r.missing), runs = selected.filter(r => !r.missing);
   const refId = protos.reference && protos.reference.id;
   const verdicts = await Promise.all(runs.map((r, i) => i ? cmpVerdicts(runs[0], r) : null));
+  if (comp !== COMP || TAB !== "training" || picked !== state.compare) return [];
+  if (selected.length !== picked.length || selected.some((r, i) => r.run !== picked[i])) setSelection(selected.map(r => r.run));
   ws.live = runs.some(r => r.status === "running") || list.some(r => r.status === "running");
-  if (TAB === "training" && !drawer.classList.contains("open"))
-    history.replaceState(null, "", `?comp=${encodeURIComponent(COMP)}#training${state.compare.length ? "/compare=" + state.compare.join(",") : ""}`);
+  if (!drawerState) history.replaceState(null, "", trainingUrl(selected));
 
   const byId = new Map(list.map(r => [r.run, r]));
-  const info = r => byId.get(r.run) || { run: r.run, status: r.status, created: r.created, finished: r.finished, hypothesis: r.hypothesis, task: r.task,
+  const info = r => byId.get(r.run) || { run: r.run, permanent: r.permanent, status: r.status, created: r.created, finished: r.finished, hypothesis: r.hypothesis, task: r.task,
     host: r.remote && r.remote.host, score: (r.scores || []).find(x => x.protocol === refId), curves: Object.keys(r.curve_points || {}) };
   const full = state.compare.length >= CMP_MAX, names = new Set(runs.flatMap(r => Object.keys(r.curve_points || {})));
-  const pool = list.filter(r => !state.compare.includes(r.run) && (!ws.curvesOnly || (r.curves && r.curves.length)));
+  const curvesOnly = ws.curvesOnly && !!latest;
+  const pool = list.filter(r => !state.compare.includes(r.run) && (!curvesOnly || r.curves?.length));
   const counts = { all: pool.length, running: 0, done: 0, failed: 0 };
   for (const r of pool) if (r.status in counts) counts[r.status]++;
   const sim = r => { const shared = (r.curves || []).filter(k => names.has(k)).length; return { shared, j: shared / ((names.size + (r.curves || []).length - shared) || 1) }; };
@@ -1297,40 +1594,54 @@ async function renderTraining() {
     h("button", { "aria-pressed": get() === v ? "true" : "false", title: title || null, onclick: () => { set(v); load(); } }, text)));
   const listBox = h("div", { class: "ws-list", role: "list" }, rest.map(r => wsRow(r, { sim: simText(r), full })));
   const restCount = h("span", { class: "dim" });
+  const emptyList = h("div", { class: "ws-empty", role: "status" });
   const filter = () => {
-    const words = ws.query.toLowerCase().split(/\s+/).filter(Boolean);
     let n = 0;
-    for (const el of listBox.children) { const hit = words.every(w => el.dataset.text.includes(w)); el.hidden = !hit; n += hit; }
+    for (const el of listBox.children) { const hit = wordsMatch(el.dataset.text, ws.query); el.hidden = !hit; n += hit; }
     restCount.textContent = n === rest.length ? `${rest.length}` : `${n} of ${rest.length}`;
+    emptyList.hidden = n > 0;
+    if (n) return;
+    if (!list.length) emptyList.textContent = "No runs yet.";
+    else if (!pool.length && curvesOnly && list.some(r => !state.compare.includes(r.run))) {
+      emptyList.replaceChildren("All runs with local curves are on the charts. ",
+        textButton("Show all runs", () => { ws.curvesOnly = false; ws.status = "all"; ws.query = ""; load(); }));
+    } else if (!pool.length) emptyList.textContent = "All loaded runs are on the charts.";
+    else emptyList.replaceChildren("No other runs match. ", textButton("Clear filters", () => { ws.status = "all"; ws.query = ""; load(); }));
   };
-  const search = h("input", { type: "search", value: ws.query, "data-keep": "ws-q", placeholder: "filter runs: words in the id, hypothesis, host, curves", "aria-label": "Filter runs",
+  const search = h("input", { type: "search", value: ws.query, "data-keep": "ws-q", placeholder: "Find a run, machine or curve", "aria-label": "Filter runs by ID, machine, hypothesis or curve",
     oninput: e => { ws.query = e.target.value; filter(); } });
-  const addBox = h("input", { type: "search", placeholder: "older run: r0123", "aria-label": "Show a run by id",
+  const addBox = h("input", { type: "search", placeholder: "r12 or gpu/r12", "aria-label": "Show a run by local or permanent ID",
     onkeydown: e => { const v = e.target.value.trim(); if (e.key === "Enter" && v && !full && !state.compare.includes(runRef(v))) { setSelection([...state.compare, runRef(v)]); cmpChanged(); } } });
   const side = h("aside", { class: "card flush ws-side", "data-scroll": "ws-side" },
     h("div", { class: "ws-head" }, search,
-      h("div", { class: "ws-filters" },
+      pool.length ? h("div", { class: "ws-filters" },
         seg(() => ws.status, v => { ws.status = v; }, [["all", `All ${counts.all}`], ...["running", "done", "failed"].filter(k => counts[k] || ws.status === k).map(k => [k, `${k[0].toUpperCase() + k.slice(1)} ${counts[k]}`])], "Status"),
-        names.size ? seg(() => ws.sort, v => { ws.sort = v; }, [["new", "Newest"], ["similar", "Similar", "runs that log the most of the shown runs' curves first"]], "Order") : null),
-      h("label", { class: "dim ws-check" }, h("input", { type: "checkbox", checked: ws.curvesOnly || null, onchange: e => { ws.curvesOnly = e.target.checked; load(); } }), " only runs that log curves")),
+        names.size ? seg(() => ws.sort, v => { ws.sort = v; }, [["new", "Newest"], ["similar", "Similar", "runs that log the most of the shown runs' curves first"]], "Order") : null) : null,
+      latest ? h("label", { class: "dim ws-check" }, h("input", { type: "checkbox", checked: curvesOnly, onchange: e => { ws.curvesOnly = e.target.checked; load(); } }), " Only runs with local curves")
+        : list.length ? h("div", { class: "dim ws-check" }, "No local curves. ", textButton("Check shared files →", () => showSharing("missing"))) : null),
     h("div", { class: "ws-group" }, "On the charts", h("span", { class: "dim" }, `${runs.length}/${CMP_MAX}`)),
     runs.length ? h("div", { role: "list" }, runs.map((r, i) => wsRow(info(r), { on: true, i, n: runs.length })))
-      : h("div", { class: "empty", style: "padding:10px 12px" }, "None yet: click a run below."),
-    h("div", { class: "ws-group" }, "Runs", restCount),
-    listBox,
+      : h("div", { class: "empty", style: "padding:10px 12px" }, "Select a run below."),
+    h("div", { class: "ws-group" }, "Other runs", restCount),
+    listBox, emptyList,
     h("div", { class: "ws-foot dim" }, `The ${list.length} newest runs.`, list.length >= cmp.n ? h("button", { class: "btn", style: "font-size:12px", onclick: () => { cmp.n += LIST_PAGE; cmp.list = null; load(); } }, `${LIST_PAGE} older`) : null, addBox));
   filter();
   const body = runs.length ? compareSections(runs, verdicts, refId)
-    : [h("div", { class: "card" }, h("div", { class: "empty" }, list.length ? "Pick runs on the left to see their curves here." : "No runs yet."))];
+    : [h("div", { class: "card" }, h("div", { class: "empty" }, list.length ? "Select runs to compare curves, scores and configurations." : "No runs yet."))];
   return [h("div", { class: "ws" }, side, h("div", { class: "ws-main" },
-    missing.length ? h("div", { class: "err-banner" }, missing.map(m => `${m.run}: ${m.missing}`).join(" · ")) : null, body))];
+    missing.map(m => h("div", { class: "err-banner wrap" },
+      h("div", {}, m.missing),
+      m.fix ? h("div", { class: "cmd" }, m.fix === "kx pull" ? "Run kx pull, then refresh Training." : m.fix) : null,
+      textButton(`Remove ${m.run}`, () => { setSelection(state.compare.filter(id => id !== m.run)); cmpChanged(); }))), body))];
 }
 
 async function showTask(id, push = true) {
   id = String(id);
-  openDrawer(async () => {
+  openDrawer(async sheet => {
     const t = await api(`task/${encodeURIComponent(id)}`);
+    sheet.permanent = t.permanent;
     const out = [h("h3", {}, `${t.id} ${t.title}`), h("div", { style: "margin:6px 0 12px" }, badge(t.status + (t.result ? ` · ${t.result}` : ""), TASK_KIND[t.status]), h("span", { class: "dim" }, `  p${t.priority}${t.owner ? " · " + t.owner : ""}`))];
+    out.push(portableId(t.permanent, "kx task show"));
     out.push(kv([[waits(t) && waits(t).startsWith("can go on") ? "can go on" : "waiting on", waits(t) ? waits(t).replace(/^(waits on|can go on:) /, "") : null], ["depends on", (t.depends || []).join(", ") || null], ["branch", t.branch], ["worktree", t.worktree ? h("span", { class: "cmd" }, t.worktree) : null]]));
     if (t.body) out.push(h("h2", {}, "Description"), h("div", { class: "wrap", style: "white-space:pre-wrap" }, t.body));
     if (t.outcome) out.push(h("h2", {}, "Outcome"), h("div", { class: "wrap", style: "white-space:pre-wrap" }, t.outcome));
@@ -1340,16 +1651,18 @@ async function showTask(id, push = true) {
     if (t.findings && t.findings.length) out.push(h("h2", {}, "Findings"), t.findings.map(f => h("div", { class: "note wrap" }, h("strong", {}, `${f.id} `), h("span", { class: "chip" }, f.status), " ", f.text)));
     out.push(giveTask(t), noteForm(["task", "note"], t.id, "What you think of it, what to try next…"));
     return out;
-  }, `task=${id}`, false, false, push);
+  }, `task=${encodeURIComponent(id)}`, false, false, push);
 }
 
 async function showSub(id, push = true) {
   id = String(typeof id === "object" ? id.id : id);
-  openDrawer(async () => {
+  openDrawer(async sheet => {
     const s = await api(`sub/${encodeURIComponent(id)}`);
+    sheet.permanent = s.permanent;
     const out = [h("h3", {}, `${s.id} `, badge(s.status, SUB_KIND[s.status])), h("div", { class: "dim", style: "margin:6px 0 12px" },
       s.run_id ? h("a", { class: "ext", href: "#", onclick: e => { e.preventDefault(); showRun(rid(s.run_id)); } }, rid(s.run_id)) : "external", " · ", agoEl(s.created), ` · by ${s.actor || "–"}`)];
-    out.push(kv([["public", fmt(s.public)], ["private", s.private != null ? fmt(s.private) : null], ["message", s.message], ["why", s.why], ["expect", s.expect], ["error", s.error], ["target", s.target ? h("span", { class: "cmd" }, s.target) : null],
+    out.push(portableId(s.permanent, "kx subs"));
+    out.push(kv([["public", fmt(s.public, 6)], ["private", s.private != null ? fmt(s.private, 6) : null], ["message", s.message], ["why", s.why], ["expect", s.expect], ["error", s.error], ["target", s.target ? h("span", { class: "cmd" }, s.target) : null],
       ["on Kaggle", [ext(L().submissions, "submissions page"), kernelUrl(s.target) ? [" · ", ext(kernelUrl(s.target), "kernel")] : null]]]));
     {
       const e = s.games ? { ...s.games, history: s.history } : null;
@@ -1363,18 +1676,18 @@ async function showSub(id, push = true) {
       }
     }
     return out;
-  }, `sub=${id}`, false, false, push);
+  }, `sub=${encodeURIComponent(id)}`, false, false, push);
 }
 
 // -- tabs -------------------------------------------------------------------------------------------------------
 const NEED_KIND = { dead_run: ["critical", "×"], uncertain_submission: ["warning", "?"], failed_submission: ["critical", "×"], resume_task: ["good", "→"],
   task_waits_on_you: ["warning", "!"], worker_failed: ["critical", "×"], unmerged_task: ["neutral", "⇢"], sync: ["neutral", "↻"], no_reference: ["neutral", "i"], budget: ["warning", "$"],
   remote_run: ["warning", "@"], stale_task: ["warning", "z"], finding_evidence: ["warning", "F"], protocol_churn: ["neutral", "≠"], storage: ["warning", "▣"] };
-// What a needs-you item is about, opened in place: a run, task or submission in the drawer, a finding in Findings.
+// Keep the full v3 name when opening a local record from an alert.
 function refAction(ref) {
-  const m = /^([rTSF])(\d+)$/.exec(ref || "");
-  if (!m) return null;
-  return { r: () => showRun(ref), T: () => showTask(m[2]), S: () => showSub(m[2]), F: () => { state.findQuery = ref; state.findAll = true; setTab("findings"); } }[m[1]];
+  if (!/^[rTSF]\d+[\w~-]*$/.test(ref || "")) return null;
+  const open = { r: showRun, T: showTask, S: showSub, F: showFinding }[ref[0]];
+  return () => open(ref);
 }
 const TINT = { warning: ["var(--warn-soft)", "var(--warn-ink)"], critical: ["var(--crit-soft)", "var(--crit-ink)"], good: ["var(--good-soft)", "var(--good-ink)"], neutral: ["var(--chip)", "var(--ink-2)"] };
 function setCount(tab, n) {
@@ -1384,7 +1697,9 @@ function setCount(tab, n) {
 
 // -- what the person does here: settle what needs them, notes, tasks, workers (POST /api/do; the server runs only the
 // command lines kx lists or allows) ----------------------------------------------------------------------------------
-function act(argv) { return api("do", { method: "POST", headers: { "X-KX-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ argv }) }); }
+function act(argv, comp = COMP) {
+  return api("do", { method: "POST", headers: { "X-KX-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ argv }) }, comp);
+}
 const toastEl = document.getElementById("toast");
 let toastTimer = null;
 function toast(text, bad = false) {
@@ -1392,8 +1707,8 @@ function toast(text, bad = false) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, bad ? 15000 : 7000);
 }
 // run one command line for the person, say what came of it, show the page as it is now
-async function doIt(argv, after) {
-  try { const r = await act(argv); toast(r.text || "done"); if (after) await after(r); return r; }
+async function doIt(argv, after, comp = COMP) {
+  try { const r = await act(argv, comp); toast(r.text || "done"); if (after) await after(r); return r; }
   catch (e) { if (e.offline) setOffline(e); toast(e.message + (e.fix ? `\nfix: ${e.fix}` : ""), true); return null; }
   finally { load(); if (drawerState) refreshDrawer(); }
 }
@@ -1415,13 +1730,13 @@ function needAction(n, a) {
   } }, a.label + (a.input || a.preview ? "…" : ""));
 }
 async function settle(n, a, argv) {
-  const key = needKey(n), d = deciding[key], resume = d && d.resume !== false && a.resume;
+  const comp = COMP, key = needKey(n), d = deciding[key], resume = d && d.resume !== false && a.resume;
   deciding[key] = { mode: "busy", action: a, label: "Running…" }; load();
   try {
     const r = await act(argv);
     let text = r.text || "done";
     if (resume) {
-      try { text += "\n" + ((await act(a.resume)).text || "resumed"); }
+      try { text += "\n" + ((await act(a.resume, comp)).text || "resumed"); }
       catch (e) { text += `\nnot resumed: ${e.message}`; }
     }
     delete deciding[key]; toast(text);
@@ -1464,41 +1779,45 @@ function needLine(n) {
   const [bg, fg] = TINT[kind];
   const refs = (n.refs || (n.ref ? [n.ref] : [])).filter(refAction);
   const acts = n.who === "chore" ? [] : (n.actions || []);
+  // Make a leading reference itself clickable, instead of repeating it in a second button.
+  let what = n.what;
+  if (refs.length && what.startsWith(refs[0] + " ")) {
+    const ref = refs.shift();
+    what = [textButton(ref, refAction(ref), `Open ${ref}`), what.slice(ref.length)];
+  }
   return h("div", { class: `need ${n.who || ""}` }, h("span", { class: "icon", style: `background:${bg};color:${fg}`, "aria-hidden": "true", title: n.kind.replaceAll("_", " ") }, sym),
-    h("div", { class: "what wrap" }, n.what, n.age_s != null ? h("span", { class: "dim" }, ` · ${dur(n.age_s)}`) : null,
+    h("div", { class: "what wrap" }, what, n.age_s != null ? h("span", { class: "dim" }, ` · ${dur(n.age_s)}`) : null,
       n.fix && !acts.length ? [h("code", {}, n.fix), copyBtn(n.fix)] : null,
-      refs.length ? h("div", { class: "refs" }, refs.slice(0, 16).map(r => h("button", { class: "btn small", title: `Open ${r}`, onclick: refAction(r) }, r)),
+      refs.length ? h("span", { class: "refs" }, refs.slice(0, 16).map(r => h("button", { class: "btn small", title: `Open ${r}`, onclick: refAction(r) }, r)),
         refs.length > 16 ? h("span", { class: "dim" }, `+${refs.length - 16}`) : null) : null),
     h("div", { class: "actions" }, acts.map(a => needAction(n, a))), decisionMore(n));
 }
 function needsCard(items) {
-  const dec = items.filter(n => n.who === "decision"), chores = items.filter(n => n.who === "chore"), advice = items.filter(n => n.who === "advice");
-  if (!dec.length && !chores.length && !advice.length)
-    return [h("div", { class: "card needs clear" }, h("span", { class: "ok-dot", "aria-hidden": "true" }, "✓"), "Nothing needs you right now.")];
-  const sub = [dec.length ? `${dec.length} decision${dec.length === 1 ? "" : "s"}` : null, chores.length ? `${chores.length} chore${chores.length === 1 ? "" : "s"}` : null,
-    advice.length ? `${advice.length} to know` : null].filter(Boolean).join(" · ");
-  const card = h("div", { class: "card needs" });
-  if (dec.length) card.append(...dec.map(needLine));
-  else card.append(h("div", { class: "need" }, h("span", { class: "ok-dot", "aria-hidden": "true" }, "✓"), h("div", { class: "what dim" }, "No decisions waiting on you.")));
+  const decisions = items.filter(n => n.who === "decision");
+  const chores = items.filter(n => n.who === "chore"), advice = items.filter(n => n.who === "advice");
+  if (!items.length) return null;
+  const card = h("section", { class: "card needs", "aria-label": "Needs you" });
+  if (decisions.length) {
+    card.append(h("h2", {}, "Needs you", decisions.length > 1 ? h("span", { class: "h2sub" }, plural(decisions.length, "decision")) : null),
+      ...decisions.map(needLine));
+  }
   if (chores.length) {
     const cmds = [...new Map(chores.flatMap(n => (n.actions || []).slice(0, 1)).map(a => [a.argv.join(" "), a])).values()];
-    card.append(h("div", { class: "group" }, "Chores", h("span", { style: "font-weight:400;text-transform:none;letter-spacing:0" }, "bookkeeping anyone may do, your agent included"),
-      cmds.length ? h("button", { class: "btn small", style: "margin-left:auto;font-family:inherit", title: cmds.map(a => "kx " + a.argv.join(" ")).join("\n"), onclick: async e => {
+    card.append(h("div", { class: "group" }, "Maintenance", cmds.length ? h("button", { class: "btn",
+      title: cmds.map(a => "kx " + a.argv.join(" ")).join("\n"), onclick: async e => {
         e.currentTarget.disabled = true;
-        for (const a of cmds) await doIt(a.argv);
-      } }, cmds.length === 1 ? cmds[0].label : "Do them") : null), ...chores.map(needLine));
+        const comp = COMP;
+        for (const a of cmds) await doIt(a.argv, null, comp);
+      } }, cmds.length === 1 ? cmds[0].label : "Run all") : null), ...chores.map(needLine));
   }
-  if (advice.length) card.append(h("div", { class: "group" }, "To know"), ...advice.map(n => {
-    const el = needLine(n);
-    for (const a of n.actions || []) el.querySelector(".actions").append(h("button", { class: "btn", onclick: () => doIt(a.argv) }, a.label));
-    return el;
-  }));
-  return [h("h2", {}, "Needs you", h("span", { class: "h2sub" }, sub)), card];
+  if (advice.length) card.append(h("details", { "data-open": "advice" },
+    h("summary", {}, plural(advice.length, "notice"), h("span", { class: "dim" }, " · ", advice[0].what)), advice.map(needLine)));
+  return card;
 }
 // What changed since the person last looked (kx brief); "Got it" starts the next one from now.
 function sinceCard(b) {
   const c = b.changes, lines = [];
-  const link = (ref, fn) => h("a", { class: "id", onclick: fn, title: `Open ${ref}` }, ref);
+  const link = (ref, fn) => h("button", { class: "text-link id", onclick: fn, title: `Open ${ref}` }, ref);
   const line = (k, ...v) => lines.push(h("div", { class: "line" }, h("span", { class: "k" }, k), h("span", { class: "wrap" }, ...v)));
   const r = c.runs, ended = r.done + r.failed.length;
   if (ended) line("runs", `${ended} ended${r.failed.length ? `, ${r.failed.length} failed` : ""}`,
@@ -1507,7 +1826,7 @@ function sinceCard(b) {
   for (const f of r.failed.slice(0, 3)) line("", link(f.run, () => showRun(f.run)), h("span", { class: "dim" }, ` failed: ${f.error || f.hypothesis || ""}`));
   c.tasks.forEach((t, i) => line(i ? "" : "tasks", link(t.id, () => showTask(t.id)), ` ${t.status}${t.result ? ", " + t.result : ""}: `, h("span", { class: "dim" }, t.outcome || t.title)));
   if (c.tasks_added.length) line("new tasks", ...c.tasks_added.slice(0, 6).flatMap((t, i) => [i ? " · " : "", link(t.id, () => showTask(t.id)), ` ${t.title}`]));
-  c.findings.slice(0, 5).forEach((f, i) => line(i ? "" : "findings", h("strong", {}, f.id), " ", f.text));
+  c.findings.slice(0, 5).forEach((f, i) => line(i ? "" : "findings", link(f.id, () => showFinding(f.id)), " ", f.text));
   if (c.findings_reviewed.length) line(c.findings.length ? "" : "findings", c.findings_reviewed.map(f => `${f.id} ${f.status}`).join(", "));
   const subs = c.submissions.filter(s => s.public != null || s.status === "error" || s.sent);
   if (subs.length) line("submissions", ...subs.flatMap((s, i) => [i ? " · " : "", link(s.id, () => showSub(s.id)), s.run ? ` (${s.run})` : "",
@@ -1515,9 +1834,21 @@ function sinceCard(b) {
   if (c.workers.length) line("workers", c.workers.map(w => `${w.worker} on ${w.task} ` + (w.stop ? `stopped: ${w.stop}` : w.code ? `exit ${w.code}` : "ended")).join(" · "));
   const used = Object.entries(c.used || {});
   if (used.length) line("used", used.map(([m, v]) => `${compact(v)} ${m.replaceAll("_", " ")}`).join(" · "));
-  const got = h("button", { class: "btn", style: "margin-left:10px;font-size:12px;padding:1px 9px", title: "kx brief --mark: the next one starts from now", onclick: () => doIt(["brief", "--mark"]) }, "Got it");
-  if (!lines.length) return [h("div", { class: "dim", style: "margin:0 0 10px" }, "Nothing new since you last looked, ", agoEl(b.since), ".")];
-  return [h("h2", {}, "Since you last looked", h("span", { class: "h2sub" }, agoEl(b.since)), got), h("div", { class: "card since" }, lines)];
+  if (!lines.length) return h("div", { class: "card quiet" }, h("span", { class: "ok-dot" }, "✓"),
+    h("span", {}, "No changes since your last visit ", agoEl(b.since), "."));
+  const summary = [
+    ended ? plural(ended, "run") + " finished" : null, r.failed.length ? `${r.failed.length} failed` : null,
+    c.tasks.length ? plural(c.tasks.length, "task") + " closed" : null,
+    c.tasks_added.length ? plural(c.tasks_added.length, "new task") : null,
+    c.findings.length ? plural(c.findings.length, "finding") : null,
+    subs.length ? plural(subs.length, "submission") : null
+  ].filter(Boolean);
+  return h("details", { class: "card since", "data-open": "brief" },
+    h("summary", {}, h("span", { class: "panel-title" }, "Since your last visit", h("span", { class: "dim" }, agoEl(b.since))),
+      h("span", { class: "digest" }, c.best ? h("strong", { class: "positive" }, `New best ${c.best.run} · `) : null,
+        summary.join(" · ") || "View activity")),
+    h("div", { class: "events" }, lines),
+    h("button", { class: "btn", title: "Mark this brief as read with kx brief --mark", onclick: () => doIt(["brief", "--mark"]) }, "Got it"));
 }
 // A note on a run or a task, for whoever works on it next (kx context lists the person's latest notes).
 const drafts = {};
@@ -1526,7 +1857,12 @@ function noteForm(argv0, ref, placeholder) {
   const box = h("textarea", { "data-keep": k, placeholder, oninput: e => { drafts[k] = e.target.value; },
     onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); } });
   box.value = drafts[k] || "";
-  const send = () => { const t = (drafts[k] || "").trim(); if (!t) return; delete drafts[k]; doIt([...argv0, ref, t]); };
+  const send = () => {
+    const t = drafts[k]?.trim();
+    if (!t || box.disabled) return;
+    box.disabled = true;
+    doIt([...argv0, ref, t], () => { if (drafts[k]?.trim() === t) delete drafts[k]; }).finally(() => { box.disabled = false; });
+  };
   return h("div", { class: "form" }, h("h4", {}, "Your note"), box, h("div", { class: "row" }, h("button", { class: "btn", onclick: send }, "Add note"),
     h("span", { class: "dim" }, "Agents read the latest notes first (kx context). Ctrl+Enter adds it.")));
 }
@@ -1546,101 +1882,296 @@ function stopButton(w) {
     doIt(["stop", w.id]);
   } }, "Stop");
 }
-const newTask = { open: false, title: "", body: "", p: "0" };
-function newTaskForm() {
+const taskDrafts = new Map();
+function taskDraft() {
+  if (!taskDrafts.has(COMP)) taskDrafts.set(COMP, { open: false, title: "", body: "", p: "0" });
+  return taskDrafts.get(COMP);
+}
+function newTaskForm(newTask) {
   if (!newTask.open) return h("button", { class: "btn", onclick: () => { newTask.open = true; load(); } }, "New task");
-  const title = h("input", { type: "text", "data-keep": "new-task-title", placeholder: "What to try or find out", oninput: e => { newTask.title = e.target.value; } });
+  const title = h("input", { type: "text", "data-keep": "new-task-title", "aria-label": "Task title", placeholder: "What to try or find out", oninput: e => { newTask.title = e.target.value; } });
   title.value = newTask.title;
-  const body = h("textarea", { "data-keep": "new-task-body", placeholder: "Why, and what would settle it (optional)", oninput: e => { newTask.body = e.target.value; } });
+  const body = h("textarea", { "data-keep": "new-task-body", "aria-label": "Task details", placeholder: "Why, and what would settle it (optional)", oninput: e => { newTask.body = e.target.value; } });
   body.value = newTask.body;
   const pr = h("select", { "aria-label": "Priority", onchange: e => { newTask.p = e.target.value; } }, [0, 1, 2, 3].map(v => h("option", { value: String(v), selected: newTask.p === String(v) || null }, `p${v}`)));
-  return h("div", { class: "card form" }, title, h("div", { style: "height:6px" }), body, h("div", { class: "row" },
-    h("button", { class: "btn primary", onclick: () => {
+  const form = h("fieldset", { class: "card form", disabled: newTask.sending, "aria-label": "New task" },
+    title, h("div", { style: "height:6px" }), body, h("div", { class: "row" },
+    h("button", { class: "btn primary", onclick: async () => {
+      if (newTask.sending) return;
       if (!newTask.title.trim()) return toast("A task needs a title.", true);
       const argv = ["task", "add", newTask.title.trim(), ...(newTask.body.trim() ? ["--body", newTask.body.trim()] : []), "-p", newTask.p];
-      Object.assign(newTask, { open: false, title: "", body: "", p: "0" });
-      doIt(argv);
+      form.disabled = newTask.sending = true;
+      try { await doIt(argv, () => Object.assign(newTask, { open: false, title: "", body: "", p: "0" })); }
+      finally { form.disabled = newTask.sending = false; }
     } }, "Add task"), pr, h("button", { class: "btn", onclick: () => { newTask.open = false; load(); } }, "Cancel")));
+  return form;
+}
+
+// Status uses the same reference and limits as the CLI. The chart may display a different protocol.
+function textButton(label, onclick, title) {
+  return h("button", { class: "text-link", onclick, title }, label);
+}
+function panelHead(label, ...controls) {
+  return h("div", { class: "panel-head" }, h("h2", {}, label), controls);
+}
+function dashboardStats(st, brief, board) {
+  const { reference: ref, best: [best] } = st.results;
+  const { lb, slots: sl, recent } = st.submissions, { runs, workers } = st.running;
+  const pub = (board?.submissions || recent).map(x => x.public).filter(Number.isFinite);
+  const bestPub = pub.length ? (st.competition.direction === "min" ? lo(pub) : hi(pub)) : null;
+  const current = lb?.our_score ?? bestPub;  // ratings can move even when the best submission stands
+  const previous = brief?.changes.best;
+  const gain = best && previous?.run === best.run && previous.was ? best.value - previous.was.value : null;
+  const stat = (label, value, detail, note, hero = false) => h("div", { class: "stat" + (hero ? " hero" : "") },
+    h("div", { class: "label" }, label), h("div", { class: "value" }, value, detail ? h("small", {}, detail) : null),
+    h("div", { class: "sub" }, note));
+  const n = runs.length + workers.length;
+  return h("section", { class: "card stats summary", "aria-label": "Competition status" },
+    stat("Best local score", best ? textButton(fmt(best.value, 6), () => showRun(best.run), `Open ${best.run} · ${best.hypothesis || ""}`) : "–",
+      best?.se != null ? `±${fmt(best.se, 2)}` : null, best ? [
+        h("span", { class: "id", title: best.permanent }, best.run), " · ", h("span", { title: ref.id }, ref.name),
+        gain ? h("span", { class: "positive", title: `Change since your last visit, from ${previous.was.run}` }, ` ${gain > 0 ? "+" : "−"}${fmt(Math.abs(gain), 3)}`) : null
+      ] : (ref.id || "No scores yet"), true),
+    stat(ext(L().leaderboard, "Public leaderboard") || "Public leaderboard", fmt(current, 6),
+      lb?.our_rank ? `#${lb.our_rank.toLocaleString()}` : null,
+      lb ? [lb.n_teams ? `${lb.n_teams.toLocaleString()} teams · ` : "", "Synced ", agoEl(lb.ts)]
+        : current != null ? "Best scored submission" : "No leaderboard snapshot"),
+    stat(textButton("Submissions today", () => setTab("subs")), sl.used, sl.limit != null ? `/ ${sl.limit}` : null,
+      `Resets in ${dur(sl.reset_in_s)}`),
+    stat("Running now", n, n ? badge("active", "good") : null, `${plural(runs.length, "run")} · ${plural(workers.length, "worker")}`));
+}
+
+function originOf(p) { return p.permanent?.split("~")[0] || ""; }
+function searchRefs(r) {
+  const full = r.permanent || "";
+  return [r.id, r.run, full, full.replace(/~[a-f0-9]+\//, "/")].join(" ");
+}
+function runAxis(pts) {
+  const byX = new Map(pts.map(p => [p.x, p]));
+  return {
+    xFmt: x => byX.get(x)?.run.split("-")[0] || "", xLabel: "run", onPoint: x => showRun(byX.get(x).run),
+    xTicks: (first, last, n) => {
+      const gaps = Math.min(last - first, n);
+      return gaps ? Array.from({ length: gaps + 1 }, (_, i) => first + Math.round((last - first) * i / gaps)) : [first];
+    },
+    tipTitle: x => {
+      const p = byX.get(x);
+      return [p.run, originOf(p), new Date(p.created).toLocaleString(), p.hypothesis].filter(Boolean).join(" · ").slice(0, 180);
+    }
+  };
+}
+function scorePanel(hist, ref) {
+  if (!hist.points.length) return h("section", { class: "card panel empty-scores" },
+    panelHead("Score history"), h("p", {}, "This chart starts with the first scored run."),
+    h("p", { class: "dim" }, "Report a score with ", h("code", {}, "r.score()"), " to compare experiments under the same protocol."),
+    textButton("Browse runs →", () => { state.runsMode = "all"; setTab("runs"); }));
+  const sel = hist.protocols.length > 1 ? h("select", { "aria-label": "Score protocol",
+    onchange: e => { state.histProtocol = e.target.value; load(); } }, hist.protocols.map(p =>
+      h("option", { value: p.id, selected: p.id === hist.protocol || null }, p.id + (p.id === ref.id ? " (reference)" : ""))))
+    : h("span", { class: "id wrap" }, hist.protocol);
+  // Positions follow start order. IDs are local labels and need not be consecutive, or even increasing.
+  const all = hist.points.map((p, i) => ({ ...p, x: i + 1 }));
+  const pts = state.shortHistory ? all.slice(-30) : all;
+  const better = hist.direction === "min" ? "Lower is better" : "Higher is better";
+  const range = all.length > 30 ? h("div", { class: "seg", role: "group", "aria-label": "History range" },
+    [false, true].map(short => h("button", { "aria-pressed": String(short === state.shortHistory),
+      onclick: () => { state.shortHistory = short; load(); } }, short ? "Last 30" : "All"))) : null;
+  return h("section", { class: "card panel scores" }, panelHead("Score history", range, sel),
+    h("div", { class: "caption" }, `${plural(all.length, "run")} by start time · ${better}`),
+    lineChart({ ...runAxis(pts), height: 224, title: "Score history by start time", yFmt: v => fmt(v, 6), yTickFmt: v => fmt(v, 6),
+      series: [
+        { name: "Best so far", kind: "step", fill: true, color: "var(--series-1)", points: pts.map(p => [p.x, p.best]) },
+        { name: "Run score", kind: "dots", color: "var(--context)", points: pts.map(p => [p.x, p.value]) }
+      ] }),
+    metricsOverTime(pts));
+}
+
+function resultsPanel(hist) {
+  if (!hist.points.length) return null;
+  const body = h("div", { class: "scroll" });
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Results order" });
+  function paint() {
+    const sign = hist.direction === "min" ? 1 : -1;
+    const rows = state.topResults ? [...hist.points].sort((a, b) => sign * (a.value - b.value)).slice(0, 5)
+      : hist.points.slice(-5).reverse();
+    for (const button of seg.children) button.setAttribute("aria-pressed", String(button.value === String(state.topResults)));
+    body.replaceChildren(table([["Run"], ["Hypothesis", "one"], ["Origin", "origin"], ["Score", "num"], ["Started", "num"]],
+      rows.map(p => [h("span", { class: "id" }, p.run), h("span", { title: p.hypothesis }, p.hypothesis || "–"),
+        h("span", { title: p.permanent }, originOf(p)), h("strong", { title: score(p.value, p.se) }, fmt(p.value, 6)), agoEl(p.created)]),
+      i => showRun(rows[i].run)));
+  }
+  for (const top of [false, true]) seg.append(h("button", { value: String(top), onclick: () => { state.topResults = top; paint(); } }, top ? "Best" : "Latest"));
+  paint();
+  return h("section", { class: "card panel results" }, panelHead("Scored runs", seg), body);
+}
+
+function runningPanel({ runs, workers }) {
+  if (!runs.length && !workers.length) return null;
+  return h("section", { class: "card panel running" },
+    panelHead("Running", textButton("Training →", () => setTab("training"))),
+    runs.map(r => h("button", { class: "work-line", onclick: () => showRun(r.run) },
+      h("span", { class: "run-desc" }, h("span", { class: "id" }, r.run), h("span", { class: "work-title" }, r.hypothesis || "Experiment")),
+      h("span", { class: "work-meta" },
+        [r.host, r.phase, dur(r.elapsed_s) + " elapsed", r.eta_s != null ? "ETA " + dur(r.eta_s) : null].filter(Boolean).join(" · "),
+        r.percent != null ? h("strong", {}, `${r.percent.toFixed(0)}%`) : null),
+      r.percent != null ? meter(r.percent, "var(--series-1)") : null)),
+    workers.map(w => h("div", { class: "work-line" }, h("div", { class: "run-desc" },
+      badge(w.agent, "active"), textButton(w.task, () => showTask(w.task)), h("span", { class: "spacer" }),
+      compact((w.tokens_in || 0) + (w.tokens_out || 0)) + " tokens", stopButton(w)), h("div", { class: "dim wrap" }, w.last_action || ""))));
+}
+function taskPanel(tasks) {
+  const list = [...tasks.active, ...tasks.ready];
+  const { active, waiting, open } = tasks.counts;
+  return h("section", { class: "card panel task-summary" }, panelHead("Tasks", textButton("All tasks →", () => setTab("tasks"))),
+    list.length ? [h("div", { class: "caption" }, `${active} active · ${waiting} waiting · ${open} open`),
+      list.map(t => h("button", { class: "task-line", onclick: () => showTask(t.id),
+        title: [t.title, t.status === "waiting" ? waits(t) : t.last_note?.text].filter(Boolean).join("\n") },
+        h("span", { class: "id" }, t.id), h("span", { class: "work-title" }, t.title),
+        badge(t.status === "open" ? "ready" : t.status, TASK_KIND[t.status])))]
+      : [h("p", { class: "dim" }, "No active or ready tasks."),
+        textButton("Create a task →", () => { taskDraft().open = true; setTab("tasks"); })]);
+}
+function meter(percent, color) {
+  return h("div", { class: "progress" }, h("div", { style: `width:${Math.max(0, Math.min(100, percent))}%;background:${color}` }));
+}
+function budgetPanel(budgets) {
+  if (!budgets.length) return null;
+  return h("section", { class: "card panel" }, panelHead("Budgets"), budgets.map(b => {
+    const pct = b.cap ? b.used / b.cap * 100 : 100;
+    const fill = pct >= 100 ? "var(--critical)" : pct >= 80 ? "var(--warning)" : "var(--series-1)";
+    return h("div", { class: "meter", title: b.frees_up }, h("div", { class: "row" },
+      h("span", { class: "name" }, b.key.replaceAll("_", " "), b.scope !== "team" ? h("span", { class: "dim" }, ` · ${b.scope}`) : null),
+      h("span", { class: "sec" }, `${compact(b.used)} / ${compact(b.cap)}`)), meter(pct, fill));
+  }));
+}
+function recentSubs(rows) {
+  if (!rows.length) return null;
+  return h("section", { class: "card panel" }, panelHead("Latest submissions", textButton("All submissions →", () => setTab("subs"))),
+    h("div", { class: "scroll mobile-list" }, table([["Sub"], ["Run"], ["Status"], ["Public", "num"], ["When", "num"], [""]],
+      rows.map(x => [h("span", { class: "id" }, x.id), x.run ? h("span", { class: "id" }, x.run) : h("span", { class: "dim" }, "external"),
+        badge(x.status, SUB_KIND[x.status]), fmt(x.public, 6), agoEl(x.created), x.winrate != null ?
+          h("span", { class: "dim" }, `${x.decided} games · ${(x.winrate * 100).toFixed(1)}% won`) : (x.error ? h("span", { class: "dim clamp" }, x.error) : "")]),
+      i => showSub(rows[i].id))));
+}
+
+// The page reads local manifests only. These are terminal commands to copy, never dashboard actions.
+function fetchCommand(ref, path) {
+  const quote = value => /^[a-zA-Z0-9_./@+-][a-zA-Z0-9_./~@+-]*$/.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
+  return "kx fetch -- " + [ref, path].map(quote).join(" ");
+}
+function fileRow(f, showOwner) {
+  const status = f.pending ? (f.local ? badge("Pending", "warning") : badge("Pin missing", "critical"))
+    : f.local ? badge("Local", "good") : badge("Missing", "neutral");
+  const owner = showOwner && f.run !== "data" ? [textButton(f.run, () => showRun(f.run), f.permanent), ` · ${originOf(f)} · `] : null;
+  return h("div", { class: "file-row", role: "listitem" },
+    h("div", { class: "file-info" },
+      h("div", { class: "cmd", title: f.sha256 ? `SHA-256 ${f.sha256}` : null }, f.path),
+      h("div", { class: "file-meta" }, owner, f.role, " · ", bytes(f.size))),
+    status, f.pending && !f.local ? h("span", { class: "attention" }, "Restore before push")
+      : f.pending ? null : copyBtn(fetchCommand(f.permanent, f.path), "Copy fetch"));
+}
+const fileFilters = {
+  all: ["All", () => true], pending: ["Pending", f => f.pending],
+  missing: ["Missing here", f => !f.local], local: ["Local", f => f.local]
+};
+function fileBrowser(files, sheet) {
+  const search = h("input", { type: "search", placeholder: "Find a path, run, machine or digest", "aria-label": "Filter shared files",
+    "data-keep": "file-search", value: sheet.query || "", oninput: e => { sheet.query = e.target.value; sheet.limit = 100; paint(); } });
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "File state" });
+  const results = h("div", { class: "file-list", role: "list" });
+  const count = h("div", { class: "file-count dim", role: "status" });
+  const more = h("button", { class: "btn", onclick: () => { sheet.limit += 100; paint(); } }, "Show more");
+  const texts = files.map(f => [f.path, f.role, searchRefs(f), f.sha256].join(" ").toLowerCase());
+  function paint() {
+    for (const b of seg.children) b.setAttribute("aria-pressed", String(b.value === sheet.filter));
+    const match = fileFilters[sheet.filter][1];
+    const visible = files.filter((f, i) => match(f) && (!sheet.query || wordsMatch(texts[i], sheet.query)));
+    const n = Math.min(visible.length, sheet.limit);
+    count.textContent = (n < visible.length ? `${n} of ` : "") + plural(visible.length, "file") +
+      (visible.length ? ` · ${bytes(visible.reduce((a, f) => a + f.size, 0))}` : "");
+    results.replaceChildren(...visible.slice(0, n).map(f => fileRow(f, true)));
+    if (!n) results.append(h("div", { class: "empty" }, "No files match these filters."));
+    more.hidden = n >= visible.length;
+  }
+  for (const [key, [label, match]] of Object.entries(fileFilters)) seg.append(h("button", { value: key, "data-keep": "files-" + key,
+    onclick: () => {
+      sheet.filter = key; sheet.limit = 100; sheet.hash = "sharing=" + key;
+      history.replaceState(null, "", pageUrl(TAB, sheet.hash));
+      paint();
+    } }, label + " " + files.filter(match).length));
+  paint();
+  return h("div", {}, h("div", { class: "file-filters" }, search, seg), count, results, more);
+}
+function showSharing(filter = "all", push = true) {
+  if (!Object.hasOwn(fileFilters, filter)) filter = "all";
+  openDrawer(async sheet => {
+    sheet.filter ??= filter;
+    sheet.limit ??= 100;
+    const [st, files] = await Promise.all([api("status"), api("storage")]);
+    const d = st.sharing, f = d.storage;
+    const command = (cmd, note) => h("div", { class: "command-line" },
+      h("span", { class: "cmd" }, cmd), copyBtn(cmd, "Copy"), h("span", { class: "dim" }, note));
+    const rows = [h("h3", {}, "Sharing"),
+      h("p", { class: "dim" }, "Local snapshot of ", COMP, ". Copy commands to run in the competition directory.")];
+    if (d.error) rows.push(h("div", { class: "err-banner wrap" }, d.summary));
+    else {
+      rows.push(h("div", { class: "card share-info" },
+        kv([["Machine", d.writer], ["Git history", `${d.remote}/kx/log · ${d.tip ? d.tip.slice(0, 10) : "No local history yet"}`],
+          ["Unpublished", plural(d.pending, "record")], ["File storage", f.error || f.remote || "Not configured"]]),
+        d.conflicts ? command("kx history conflicts", plural(d.conflicts, "conflict") + " to review before pushing") : null,
+        !d.conflicts && (d.pending || f.pending || f.unshared_submissions) ?
+          command(f.remote ? "kx push" : "kx push --no-files", f.remote ? "Publish records, pins and run files" : "Publish records only") : null,
+        command("kx pull", "Import shared records")));
+      if (f.unshared_submissions) rows.push(h("p", { class: "attention" }, plural(f.unshared_submissions, "submission") +
+        " awaiting upload. Run kx push on the submitting machine with storage configured."));
+      if (!f.remote) rows.push(h("p", { class: "attention" }, "Set KX_STORAGE to an rclone remote or an absolute shared directory to transfer files."));
+    }
+    rows.push(h("h2", {}, "Shared and pinned files"),
+      files.length ? fileBrowser(files, sheet) : h("div", { class: "card empty-files" },
+        h("p", {}, "No shared files or local pins yet."),
+        h("p", { class: "dim" }, "Select files with ", h("code", {}, "kx pin RUN PATH"), " or ", h("code", {}, "kx pin data PATH"), ". Review the selection here before pushing.")));
+    return rows;
+  }, "sharing=" + filter, true, false, push);
+}
+
+function sharingPanel(d) {
+  if (!d) return null;
+  const f = d.storage;
+  const line = (label, text, warn = false, filter = "all") => h("button", { class: "share-line", onclick: () => showSharing(filter) },
+    label, h("span", { class: warn ? "attention" : "sec" }, text));
+  return h("section", { class: "card panel sharing" }, panelHead("Sharing", textButton("View files →", () => showSharing())),
+    d.error ? h("div", { class: "wrap attention" }, d.summary) : [
+      line("Git history", d.conflicts ? plural(d.conflicts, "conflict") : d.pending ? plural(d.pending, "unpublished record") : "No pending edits", d.conflicts),
+      f.pending ? line("Pending upload", `${plural(f.pending, "file")} · ${bytes(f.pending_bytes)}`, true, "pending") : null,
+      f.missing ? line("Missing here", `${plural(f.missing, "file")} · ${bytes(f.missing_bytes)}`, false, "missing")
+        : line("Local files", f.files ? `${plural(f.files, "file")} · ${bytes(f.bytes)}` : "No files selected"),
+      f.unshared_submissions ? line("Unshared submissions", f.unshared_submissions, true) : null,
+      f.error || (!f.remote && f.pending) ? h("div", { class: "attention wrap" }, f.error || "Set KX_STORAGE before pushing files.") : null
+    ]);
 }
 
 async function renderStatus() {
-  const [st, br, hist, lbd] = await Promise.all([api("status"), api("brief").catch(e => { if (e.offline) throw e; return null; }),
-    api("history" + (state.histProtocol ? `?protocol=${encodeURIComponent(state.histProtocol)}` : "")).catch(e => { if (e.offline) throw e; return { protocol: null, protocols: [], points: [] }; }),
-    api("leaderboard" + (state.lbProtocol ? `?protocol=${encodeURIComponent(state.lbProtocol)}` : "")).catch(e => { if (e.offline) throw e; return null; })]);
-  const out = [];
+  const comp = COMP;
+  const optional = async path => {
+    try { return await api(path); }
+    catch (error) { if (error.offline) throw error; return { error }; }
+  };
+  const [st, br, hist, board] = await Promise.all([api("status"), optional("brief"),
+    optional("history" + (state.histProtocol ? `?protocol=${encodeURIComponent(state.histProtocol)}` : "")),
+    optional("leaderboard" + (state.lbProtocol ? `?protocol=${encodeURIComponent(state.lbProtocol)}` : ""))]);
+  if (comp !== COMP) return [];
   setCount("status", st.needs_you.filter(n => n.who !== "advice").length);
-  if (br) out.push(...sinceCard(br));
-  out.push(...needsCard(st.needs_you));
-
-  const res = st.results, ref = res.reference, best = res.best[0];
-  const sub = st.submissions, sl = sub.slots, lb = sub.lb;
-  const runs = st.running.runs, workers = st.running.workers;
-  const maxi = ((st.competition || {}).direction || "max") !== "min";
-  const pub = sub.recent.filter(x => x.public != null).map(x => x.public);
-  const bestPub = pub.length ? (maxi ? Math.max(...pub) : Math.min(...pub)) : null;
-  const lbScore = lb && lb.our_score != null ? lb.our_score : bestPub;  // the score our rank is for (a rating moves: not always our best)
-  const prevBest = hist.protocol === ref.id && hist.points.length > 1 ? hist.points[hist.points.length - 2].best : null;
-  const gain = best && prevBest != null && best.value !== prevBest ? best.value - prevBest : null;
-  const stat = (cls, label, value, small, subtext, url) => h("div", { class: `stat ${cls}` }, h("div", { class: "label" }, url ? ext(url, label, `${label} on Kaggle`) : label),
-    h("div", { class: "value" }, value, small ? h("small", {}, small) : null), h("div", { class: "sub", title: typeof subtext === "string" ? subtext : null }, subtext));
-  out.push(h("div", { class: "card stats" },
-    stat("hero", "Best local score", best ? fmt(best.value) : "–", best && best.se != null ? `±${fmt(best.se, 2)}` : null,
-      best ? [h("span", { class: "id" }, best.run), gain != null ? ` · +${fmt(gain, 2)} vs previous best` : "", ` · ${ref.id}`] : (ref.id || "no scored runs yet")),
-    stat("", "Public leaderboard", lbScore != null ? fmt(lbScore, 3) : "–", lb && lb.our_rank ? `#${lb.our_rank}` : null,
-      lb ? `of ${lb.n_teams.toLocaleString()} teams${bestPub != null && lbScore !== bestPub ? ` · best sub ${fmt(bestPub, 3)}` : ""}${lb.bronze != null ? ` · bronze ${fmt(lb.bronze, 3)}` : ""} · synced ${ago(lb.ts)} ago` : "kx sync to fetch", L().leaderboard),
-    stat("", "Submissions today", String(sl.used), sl.limit ? `of ${sl.limit}` : null,
-      `resets in ${dur(sl.reset_in_s)}`, L().submissions),
-    stat("", "Running now", String(runs.length + workers.length), runs.length + workers.length === 1 ? "process" : "processes",
-      `${runs.length} run${runs.length === 1 ? "" : "s"} · ${workers.length} worker${workers.length === 1 ? "" : "s"} · ${st.tasks.counts.active} active, ${st.tasks.counts.open} open tasks`)));
-
-  const left = [], right = [];
-  if (hist.points.length || hist.protocols.length) {
-    left.push(h("h2", {}, "Score over time", h("span", { class: "h2sub" }, hist.protocol || "")));
-    const pts = hist.points.map(p => ({ x: p.n ?? parseInt(p.run.slice(1), 10), ...p }));
-    const byX = Object.fromEntries(pts.map(p => [p.x, p]));
-    const sel = hist.protocols.length > 1 ? h("div", { class: "filters", style: "margin:0 0 6px" }, h("select", { "aria-label": "Score protocol", onchange: e => { state.histProtocol = e.target.value; load(); } },
-      hist.protocols.map(p => h("option", { value: p.id, selected: p.id === hist.protocol || null }, `${p.id}${p.id === ref.id ? " (reference)" : ""} · ${p.n} run${p.n === 1 ? "" : "s"}`)))) : null;
-    left.push(h("div", { class: "card" }, sel, pts.length ? lineChart({
-      series: [{ name: "best so far", kind: "step", color: "var(--series-1)", points: pts.map(p => [p.x, p.best]), endLabel: p => `best ${fmt(p[1])}` },
-               { name: "each run", kind: "dots", color: "var(--context)", points: pts.map(p => [p.x, p.value]) }],
-      xFmt: v => rid(Math.round(v)), xTicks: intTicks, xLabel: "run", height: 170, title: "score over time",
-      tipTitle: x => { const p = byX[x]; return p ? `${p.run} · ${p.hypothesis || ""}`.slice(0, 140) : rid(x); } }) : h("div", { class: "empty" }, "No scored runs under this protocol.")));
-    left.push(...metricsOverTime(pts, byX));
-  }
-  if (lbd) left.push(...leaderboardCharts(lbd));
-  if (runs.length || workers.length) {
-    left.push(h("h2", {}, "Running"));
-    left.push(h("div", { class: "card flush" },
-      runs.length ? table([["run"], ["progress"], ["elapsed", "num"], ["hypothesis"]], runs.map(r => [h("span", { class: "id" }, r.run, r.host ? h("span", { class: "dim" }, ` @${r.host}`) : ""),
-        r.percent != null ? h("div", {}, h("div", { class: "progress" }, h("div", { style: `width:${r.percent}%` })), h("div", { class: "dim" }, `${r.percent.toFixed(0)}%${r.eta_s ? " · eta " + dur(r.eta_s) : ""}`)) : badge("running", "active"),
-        dur(r.elapsed_s), h("span", { class: "clamp" }, r.hypothesis || "")]), i => showRun(runs[i].run)) : null,
-      workers.length ? table([["worker"], ["task"], ["tokens", "num"], ["doing"], [""]], workers.map(w => [badge(w.agent, "active"), h("span", { class: "id" }, `${w.task}`), compact((w.tokens_in || 0) + (w.tokens_out || 0)), h("span", { class: "dim clamp" }, w.last_action || ""), stopButton(w)])) : null));
-  }
-  left.push(h("h2", {}, "Latest submissions", h("span", { class: "h2sub" }, ext(L().submissions, "on Kaggle", "Your submissions on Kaggle"))));
-  left.push(h("div", { class: "card flush" }, sub.recent.length ? table([["sub"], ["run"], ["status"], ["public", "num"], ["when", "num"], [""]],
-    sub.recent.map(x => [h("span", { class: "id" }, x.id), x.run ? h("span", { class: "id" }, x.run) : h("span", { class: "dim" }, "external"), badge(x.status, SUB_KIND[x.status]), fmt(x.public), agoEl(x.created),
-      x.winrate != null ? h("span", { class: "dim" }, `${x.decided} games · ${(x.winrate * 100).toFixed(1)}% won`) : (x.error ? h("span", { class: "dim clamp" }, x.error) : "")]),
-    i => showSub(sub.recent[i].id)) : h("div", { class: "empty" }, "No submissions yet.")));
-
-  const tl = [...st.tasks.active, ...st.tasks.ready];
-  right.push(h("h2", {}, "Tasks", h("span", { class: "h2sub" }, `${st.tasks.counts.active} active · ${st.tasks.counts.waiting} waiting · ${st.tasks.counts.open} open`)));
-  right.push(h("div", { class: "card flush" }, tl.length ?
-    table([["task"], ["title", "one"], ["state"]], tl.map(t => {
-      const note = t.status === "waiting" ? waits(t) : (t.last_note ? t.last_note.text : "");
-      return [h("span", { class: "id" }, `${t.id}`),
-        h("span", { title: note ? `${t.title}\n${note}` : t.title }, h("span", { style: "font-weight:500" }, t.title), note ? h("span", { class: "dim" }, ` · ${note}`) : null),
-        badge(t.status === "open" ? "ready" : t.status, TASK_KIND[t.status])];
-    }),
-      i => showTask(tl[i].id)) : h("div", { class: "empty" }, "No active or ready tasks.")));
-  right.push(h("h2", {}, "Budgets"));
-  right.push(h("div", { class: "card" }, st.budgets.length ? st.budgets.map(b => {
-    const pct = b.cap ? Math.min(100, b.used / b.cap * 100) : 0;
-    const fill = pct >= 100 ? "var(--critical)" : pct >= 80 ? "var(--warning)" : "var(--series-1)";
-    return h("div", { class: "meter", title: b.frees_up }, h("div", { class: "row" }, h("span", { class: "name" }, b.key.replaceAll("_", " "), b.scope !== "team" ? h("span", { class: "dim" }, ` · ${b.scope}`) : null), h("span", { class: "sec" }, `${compact(b.used)} / ${compact(b.cap)}`)),
-      h("div", { class: "progress" }, h("div", { style: `width:${pct}%;background:${fill}` })));
-  }) : h("div", { class: "empty" }, "No budgets set (comp.yaml budgets:).")));
-  out.push(h("div", { class: "grid cols" }, h("div", {}, left), h("div", {}, right)));
-  return out;
+  return [
+    dashboardStats(st, br.error ? null : br, board), needsCard(st.needs_you),
+    h("div", { class: "overview" },
+      h("div", { class: "primary-col" },
+        hist.error ? errBox(hist.error) : [scorePanel(hist, st.results.reference), resultsPanel(hist)],
+        h("div", { class: "public" }, board.error ? errBox(board.error) : leaderboardCharts(board)),
+        recentSubs(st.submissions.recent)),
+      h("div", { class: "secondary-col" },
+        br.error ? errBox(br.error) : sinceCard(br), runningPanel(st.running), sharingPanel(st.sharing),
+        taskPanel(st.tasks), budgetPanel(st.budgets)))
+  ];
 }
 
 // Metrics the scored runs report (r.log, logged_metrics.json), plotted over runs: whatever the runs report, picked here.
@@ -1648,30 +2179,27 @@ const URL_METRICS = new URLSearchParams(location.search).get("metrics");  // ?me
 if (URL_METRICS != null) { try { localStorage.setItem(`kx-metrics:${COMP}`, JSON.stringify(URL_METRICS.split(",").filter(Boolean))); } catch (e) { } }
 function pickedMetrics() { try { return JSON.parse(localStorage.getItem(`kx-metrics:${COMP}`) || "[]"); } catch (e) { return URL_METRICS ? URL_METRICS.split(",") : []; } }
 function setPickedMetrics(v) { try { localStorage.setItem(`kx-metrics:${COMP}`, JSON.stringify(v)); } catch (e) { } }
-function metricsOverTime(pts, byX) {
+function metricsOverTime(pts) {
   const counts = {};
   for (const p of pts) for (const k of Object.keys(p.metrics || {})) counts[k] = (counts[k] || 0) + 1;
   const names = Object.keys(counts).filter(k => counts[k] >= 2).sort();
   if (!names.length) return [];
   const picked = pickedMetrics().filter(k => names.includes(k));
   const toggle = k => { const cur = pickedMetrics(); setPickedMetrics(cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k]); load(); };
-  const out = [h("h2", {}, "Reported metrics", h("span", { class: "h2sub" }, "numbers the scored runs log (r.log); pick any to plot"))];
-  const card = h("div", { class: "card" });
+  const card = h("div", { class: "metric-options" });
   if (picked.length) {
     const series = picked.map((k, i) => ({ name: k, kind: "line", color: `var(--series-${(i % 6) + 1})`,
       points: pts.filter(p => p.metrics && p.metrics[k] != null).map(p => [p.x, p.metrics[k]]), endLabel: p => `${k} ${fmt(p[1], 3)}` }));
-    card.append(lineChart({ series, xFmt: v => rid(Math.round(v)), xTicks: intTicks, xLabel: "run", height: 190, title: "reported metrics over runs",
-      tipTitle: x => { const p = byX[x]; return p ? `${p.run} · ${p.hypothesis || ""}`.slice(0, 140) : rid(x); } }));
+    card.append(lineChart({ ...runAxis(pts), series, height: 190, title: "Reported metrics by start time" }));
   }
   const ordered = [...picked, ...names.filter(k => !picked.includes(k))];
   const chips = ordered.map(k => h("button", { class: "chip", "data-name": k, "aria-pressed": picked.includes(k) ? "true" : "false", title: `${counts[k]} scored runs report ${k}`, onclick: () => toggle(k) }, k));
-  const filter = () => { const q = state.metricQuery.toLowerCase(); chips.forEach(c => { const k = c.dataset.name; c.hidden = !(picked.includes(k) || (q ? k.toLowerCase().includes(q) : names.length <= 12)); }); };
-  const search = names.length > 12 ? h("input", { type: "search", placeholder: `filter ${names.length} metrics`, value: state.metricQuery, "aria-label": "Filter metrics", style: "min-width:0;width:170px",
+  const filter = () => { const q = state.metricQuery.toLowerCase(); chips.forEach((c, i) => { const k = c.dataset.name; c.hidden = !(picked.includes(k) || (q ? k.toLowerCase().includes(q) : i < 12)); }); };
+  const search = names.length > 12 ? h("input", { type: "search", placeholder: `filter ${names.length} metrics`, value: state.metricQuery, "aria-label": "Filter metrics", "data-keep": "metrics", style: "min-width:0;width:170px",
     oninput: e => { state.metricQuery = e.target.value; filter(); } }) : null;
-  card.append(h("div", { class: "pick", role: "group", "aria-label": "Metrics to plot" }, h("span", { class: "dim" }, picked.length ? "plot:" : "Pick metrics to plot:"), search, chips));
+  card.append(h("div", { class: "pick", role: "group", "aria-label": "Metrics to plot" }, h("span", { class: "dim" }, "Reported metrics"), search, chips));
   filter();
-  out.push(card);
-  return out;
+  return card;
 }
 
 function leaderboardCharts(d) {
@@ -1681,7 +2209,8 @@ function leaderboardCharts(d) {
     const b = e.currentTarget; b.disabled = true; b.textContent = "syncing…";
     try { await api("sync", { method: "POST", headers: { "X-KX-Token": TOKEN, "Content-Type": "application/json" }, body: "{}" }); load(); }
     catch (err) { b.disabled = false; b.textContent = "sync failed"; b.title = err.message; } } }, "Sync with Kaggle");
-  out.push(h("h2", {}, "Public leaderboard", h("span", { class: "h2sub" }, snap ? `${snap.n_teams.toLocaleString()} teams · synced ${ago(snap.ts)} ago` : "never synced", " · ", ext(L().leaderboard, "leaderboard")), syncBtn));
+  const teams = snap?.n_teams ? `${snap.n_teams.toLocaleString()} teams · ` : "";
+  out.push(h("h2", {}, "Public leaderboard", h("span", { class: "h2sub" }, snap ? [teams, "synced ", agoEl(snap.ts)] : "never synced", " · ", ext(L().leaderboard, "leaderboard")), syncBtn));
   const subs = d.submissions.filter(x => x.public != null);
   if (!subs.length && !snap) { out.push(h("div", { class: "card" }, h("div", { class: "empty" }, "No scored submissions yet."))); return out; }
   let best = null;
@@ -1710,19 +2239,21 @@ function leaderboardCharts(d) {
              { name: "our submissions", kind: "dots", color: "var(--context)", points: subs.map(x => [day(x.created), x.public]) }, ...medalSeries],
     refs, xFmt: dayFmt, xTicks: dayTicks, xLabel: "date", height: 210, title: "public leaderboard score over time",
     tipTitle: x => { const sb = byDay[x]; return sb ? `${sb.id}${sb.run ? " · " + sb.run : ""} · ${dayFmt(x)}${sb.message ? " · " + sb.message.slice(0, 80) : ""}` : dayFmt(x); } })));
-  if (!asLines) out.push(h("div", { class: "dim", style: "font-size:12px;margin:4px 0 6px" }, "Medal lines are today's values; each sync records them, so they become lines over time."));
+  if (!asLines && refs.length) out.push(h("div", { class: "dim", style: "font-size:12px;margin:4px 0 6px" }, "Medal lines show the latest snapshot. Each sync adds a point."));
   else if (x0 < firstSync) out.push(h("div", { class: "dim", style: "font-size:12px;margin:4px 0 6px" }, banded
     ? `Medal lines are recorded at each sync since ${dayFmt(firstSync)}. Before that, each lay in its shaded range, worked out from teams that have not submitted since; the dotted edge is the ${maxi ? "lowest" : "highest"} it can have been. Each sync narrows the ranges.`
     : `Medal lines are recorded at each sync since ${dayFmt(firstSync)}; fainter before that, at the first recorded value.`));
 
-  const row = h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:8px" });
+  const row = h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:8px" });
   const ranks = d.snapshots.filter(x => x.our_rank != null);
   const snapByDay = Object.fromEntries(ranks.map(x => [day(x.ts), x]));
-  row.append(h("div", {}, h("h2", {}, "Our rank", h("span", { class: "h2sub" }, snap && snap.our_rank ? `#${snap.our_rank} of ${snap.n_teams.toLocaleString()} (top ${Math.max(1, Math.round(snap.our_rank / snap.n_teams * 100))}%)` : "")),
+  const rank = snap?.our_rank ? `#${snap.our_rank}` + (snap.n_teams ?
+    ` of ${snap.n_teams.toLocaleString()} (top ${Math.max(1, Math.round(snap.our_rank / snap.n_teams * 100))}%)` : "") : "";
+  row.append(h("div", {}, h("h2", {}, "Our rank", h("span", { class: "h2sub" }, rank)),
     h("div", { class: "card" }, ranks.length ? lineChart({
       series: [{ name: "rank", kind: "line", color: "var(--series-1)", points: ranks.map(x => [day(x.ts), x.our_rank]), endLabel: p => `#${p[1]}` }],
       invertY: true, yFmt: v => `#${v}`, yTickFmt: v => `#${compact(v)}`, xFmt: dayFmt, xTicks: dayTicks, xLabel: "date", height: 170, title: "our rank over time",
-      tipTitle: x => { const sn = snapByDay[x]; return sn ? `${dayFmt(x)} · of ${sn.n_teams.toLocaleString()} teams` : dayFmt(x); } })
+      tipTitle: x => { const sn = snapByDay[x]; return sn?.n_teams ? `${dayFmt(x)} · of ${sn.n_teams.toLocaleString()} teams` : dayFmt(x); } })
       : h("div", { class: "empty" }, "Rank appears after a sync with a scored submission. Each sync adds a point."))));
 
   const sel = h("select", { "aria-label": "Local protocol", onchange: e => { state.lbProtocol = e.target.value; load(); } },
@@ -1848,7 +2379,7 @@ async function renderRuns() {
       h("button", { class: "btn", onclick: () => { setSelection([]); syncPicks(); } }, "Clear")] : [h("span", { class: "dim" }, "tick runs to compare them")]));
   };
   paintSel();
-  const box = h("div", { class: "card flush" }), count = h("span", { class: "count-note" });
+  const box = h("div", { class: "card flush mobile-list" }), count = h("span", { class: "count-note" });
   const out = [];
   let rows = [], extra = null, sel = null, statusSeg = null, picker = null, total = null;
   if (state.runsMode === "board") {
@@ -1899,8 +2430,8 @@ async function renderRuns() {
     if (all.length >= state.runsN) box.append(h("div", { style: "padding:8px 10px" }, h("button", { class: "btn", onclick: () => { state.runsN += LIST_PAGE; load(); } }, `${LIST_PAGE} older runs`)));
     total = rows.length;
   }
-  const texts = rows.map(r => `${r.run} ${r.hypothesis || ""} ${r.task || ""} ${r.status || ""} ${r.kind || ""} ${r.author || ""} ${r.host ? "@" + r.host : ""} ${(r.curves || []).join(" ")}`.toLowerCase());
-  const f = rowFilter({ key: "runsQuery", placeholder: "filter runs: id, words, T12, @host, a curve", texts, rows: () => box.querySelectorAll("tbody tr"), count, total });
+  const texts = rows.map(r => `${searchRefs(r)} ${r.hypothesis || ""} ${r.task ? r.task : ""} ${r.status || ""} ${r.kind || ""} ${r.author || ""} ${r.host ? "@" + r.host : ""} ${(r.curves || []).join(" ")}`.toLowerCase());
+  const f = rowFilter({ key: "runsQuery", placeholder: "Filter runs, machines or tasks", texts, rows: () => box.querySelectorAll("tbody tr"), count, total });
   setTimeout(f.apply);
   return [h("div", { class: "filters" }, mode, sel, statusSeg, f.input, count, picker, bar), ...out, box, extra];
 }
@@ -1916,9 +2447,9 @@ async function renderTasks() {
   const mode = h("div", { class: "seg", role: "group", "aria-label": "View" },
     [["list", "List"], ["graph", "Graph"]].map(([v, label]) => h("button", { "aria-pressed": state.tasksMode === v ? "true" : "false", onclick: () => { state.tasksMode = v; load(); } }, label)));
   const count = h("span", { class: "count-note" });
-  const texts = rows.map(t => `${t.id} ${t.title} ${t.status} ${t.owner || ""} ${taskLatest(t) || ""} ${t.result || ""}`.toLowerCase());
+  const texts = rows.map(t => `${t.id} ${searchRefs(t)} ${t.title} ${t.status} ${t.owner || ""} ${taskLatest(t) || ""} ${t.result || ""}`.toLowerCase());
   const f = state.tasksMode === "list" ? rowFilter({ key: "taskQuery", placeholder: "filter tasks: words, T12, owner", texts, rows: () => main.querySelectorAll(".tasks-list tbody tr"), count }) : null;
-  const form = newTaskForm();
+  const newTask = taskDraft(), form = newTaskForm(newTask);
   const out = [h("div", { class: "filters" }, mode, f ? f.input : null, count, h("label", {}, h("input", { type: "checkbox", checked: state.tasksAll || null, onchange: e => { state.tasksAll = e.target.checked; load(); } }), " include done and dropped"),
     newTask.open ? null : h("span", { style: "margin-left:auto" }, form)), newTask.open ? form : null];
   if (f) setTimeout(f.apply);
@@ -1926,7 +2457,7 @@ async function renderTasks() {
   else if (state.tasksMode === "graph") out.push(h("div", { class: "card" }, taskGraph(rows)),
     h("div", { class: "dim", style: "font-size:12px;margin-top:6px" }, "Each task sits right of the tasks it depends on; a dashed link is a dependency not done yet.",
       state.tasksAll ? "" : " Done and dropped tasks are hidden, with their links."));
-  else out.push(h("div", { class: "card flush tasks-list" }, table([["task"], ["p", "num"], ["state"], ["owner"], ["title"], ["latest", "one"]], rows.map(t => [h("span", { class: "id" }, `${t.id}`), h("span", { class: "dim" }, `p${t.priority}`),
+  else out.push(h("div", { class: "card flush mobile-list tasks-list" }, table([["task"], ["p", "num"], ["state"], ["owner"], ["title"], ["latest", "one"]], rows.map(t => [h("span", { class: "id" }, t.id), h("span", { class: "dim" }, `p${t.priority}`),
     taskBadge(t), t.owner || "", h("span", { class: "wrap task-ttl", style: "font-weight:500" }, t.title), h("span", { class: "dim" }, taskLatest(t))]),
     i => showTask(rows[i].id))));
   return out;
@@ -2002,12 +2533,25 @@ function taskGraph(rows) {
   return h("div", { class: "tg-wrap" }, g);
 }
 
+function showFinding(id, push = true) {
+  openDrawer(async sheet => {
+    const f = await api("finding/" + encodeURIComponent(id));
+    sheet.permanent = f.permanent;
+    return [h("h3", {}, f.id, badge(f.status)),
+      portableId(f.permanent, "kx finding show"),
+      h("div", { class: "note wrap" }, f.text),
+      f.review_note ? h("div", { class: "note wrap" }, f.review_note) : "",
+      h("h2", {}, "Evidence"),
+      ...f.evidence.map((n, i) => h("div", { class: "note wrap" },
+        h("button", { class: "btn", onclick: () => showRun(rid(n)) }, rid(n)), " ", f.evidence_refs[i], copyBtn(f.evidence_refs[i], "Copy ID")))];
+  }, "finding=" + encodeURIComponent(id), false, false, push);
+}
 async function renderFindings() {
   const rows = await api("findings" + (state.findAll ? "?all=1" : "") + (state.findTag ? `${state.findAll ? "&" : "?"}tag=${encodeURIComponent(state.findTag)}` : ""));
   const tags = [...new Set(rows.flatMap(f => f.tags))].sort();
   const setTag = t => { state.findTag = t; load(); };
   const count = h("span", { class: "count-note" });
-  const texts = rows.map(f => `${f.id} ${f.text} ${f.status} ${f.tags.join(" ")} ${f.author || ""} ${f.evidence.map(rid).join(" ")}`.toLowerCase());
+  const texts = rows.map(f => `${f.id} ${searchRefs(f)} ${f.text} ${f.status} ${f.tags.join(" ")} ${f.author || ""} ${f.evidence.map(rid).join(" ")}`.toLowerCase());
   const filt = rowFilter({ key: "findQuery", placeholder: "filter findings: words, F12, r0123, a tag", texts, rows: () => main.querySelectorAll(".finding"), count });
   setTimeout(filt.apply);
   const FKIND = { open: "active", confirmed: "good", withdrawn: "neutral", superseded: "neutral" };
@@ -2019,7 +2563,7 @@ async function renderFindings() {
       state.findTag ? h("button", { class: "btn", onclick: () => setTag("") }, `✕ ${state.findTag}`) : null,
       h("label", {}, h("input", { type: "checkbox", checked: state.findAll || null, onchange: e => { state.findAll = e.target.checked; load(); } }), " include withdrawn and superseded")),
     h("div", { class: "card", style: "padding:4px 18px" }, rows.length ? rows.map(f => h("div", { class: "finding" },
-      h("div", { class: "head" }, h("span", { class: "id", style: "font-weight:600" }, `${f.id}`), badge(f.status, FKIND[f.status]), f.tags.map(tagChip),
+      h("div", { class: "head" }, textButton(f.id, () => showFinding(f.id)), badge(f.status, FKIND[f.status]), f.tags.map(tagChip),
         h("span", { class: "dim", style: "font-size:12px" }, agoEl(f.ts), ` · ${f.author || ""}`)),
       h("div", { class: "wrap" }, f.text),
       f.evidence.length ? h("div", { style: "margin-top:8px;display:flex;gap:4px;flex-wrap:wrap;align-items:center" }, h("span", { class: "dim", style: "font-size:12px;margin-right:2px" }, "evidence"), f.evidence.map(e => h("button", { class: "btn small", onclick: () => showRun(rid(e)) }, rid(e)))) : null))
@@ -2034,8 +2578,8 @@ async function renderSubs() {
     lad ? h("div", { class: "card tile" }, h("div", { class: "label" }, "Ladder"), h("div", { class: "value" }, `${lad.active} playing`),
       h("div", { class: "sub" }, lad.out ? `a new one retires ${lad.out.id} (${lad.out.episodes || 0}/${lad.need} games)` : "room for a new one")) : null));
   out.push(h("h2", {}, "Submissions", h("span", { class: "h2sub" }, ext(L().submissions, "your submissions on Kaggle"), L().leaderboard ? " · " : null, ext(L().leaderboard, "leaderboard"))));
-  out.push(h("div", { class: "card flush" }, d.submissions.length ? table([["sub"], ["run"], ["status"], ["public", "num"], ["when", "nowrap"], ["by"], ["games", "nowrap"], ["why / error", "one"]],
-    d.submissions.map(s => [h("span", { class: "id" }, `${s.id}`), s.run_id ? h("span", { class: "id" }, rid(s.run_id)) : h("span", { class: "dim" }, "external"), badge(s.status, SUB_KIND[s.status]), fmt(s.public), agoEl(s.created), s.actor || "",
+  out.push(h("div", { class: "card flush mobile-list" }, d.submissions.length ? table([["sub"], ["run"], ["status"], ["public", "num"], ["when", "nowrap"], ["by"], ["games", "nowrap"], ["why / error", "one"]],
+    d.submissions.map(s => [h("span", { class: "id" }, s.id), s.run_id ? h("span", { class: "id" }, rid(s.run_id)) : h("span", { class: "dim" }, "external"), badge(s.status, SUB_KIND[s.status]), fmt(s.public, 6), agoEl(s.created), s.actor || "",
       s.games && s.games.winrate != null ? `${s.games.win + s.games.loss + s.games.tie} · ${(s.games.winrate * 100).toFixed(1)}%` : (s.episodes ? `${s.episodes}` : ""),
       h("span", { class: "dim", title: s.error || s.why || s.message || "" }, s.error || s.why || s.message || "")]), i => showSub(d.submissions[i].id)) : h("div", { class: "empty" }, "No submissions yet.")));
   return out;
@@ -2090,12 +2634,32 @@ function setTab(t, push = true) {
   const u = pageUrl(t, open);
   if (push && location.search + location.hash !== u) { history.pushState(null, "", u); drawerPushed = false; }
   else history.replaceState(null, "", u);
-  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"));
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const active = b.dataset.tab === t;
+    b.setAttribute("aria-selected", String(active)); b.tabIndex = active ? 0 : -1;
+    if (active) main.setAttribute("aria-labelledby", b.id);
+  });
   main.replaceChildren(...(drawn.get(`${COMP} ${t}`) || [])); syncPicks(); load();
 }
 const tabs = document.getElementById("tabs");
-TABS.forEach(([id, label], i) => tabs.append(h("button", { role: "tab", "data-tab": id, "aria-selected": id === TAB ? "true" : "false", title: `${label} (${i + 1})`, onclick: () => setTab(id) }, label)));
-document.getElementById("refresh").addEventListener("click", () => drawer.classList.contains("open") ? refreshDrawer() : load());
+TABS.forEach(([id, label], i) => {
+  const short = { training: "Train", subs: "Subs" }[id];
+  tabs.append(h("button", { id: "tab-" + id, role: "tab", "data-tab": id, "aria-controls": "main",
+    title: `${label} (${i + 1})`, "aria-label": short ? label : null, onclick: () => setTab(id) },
+    short ? [h("span", { class: "long-tab" }, label), h("span", { class: "short-tab" }, short)] : label));
+});
+tabs.addEventListener("keydown", e => {
+  const i = TABS.findIndex(([id]) => id === TAB), n = TABS.length;
+  const next = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (next == null) return;
+  e.preventDefault(); setTab(TABS[next][0]); tabs.children[next].focus();
+});
+function refreshNow() {
+  if (drawerState) return refreshDrawer();
+  if (TAB === "training" || TAB === "runs") clearTrainingData();
+  load();
+}
+document.getElementById("refresh").addEventListener("click", refreshNow);
 document.getElementById("theme").addEventListener("click", () => {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const next = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = next;
@@ -2113,15 +2677,16 @@ document.addEventListener("keydown", e => { const m = document.getElementById("k
 // The page the address says: Back and Forward, an edited or pasted link (?comp=…#tab/run=r0012).
 function route() {
   const c = new URLSearchParams(location.search).get("comp");
-  if (c && c !== COMP && COMPS.some(x => x.slug === c)) switchComp(c, false);
   const [tab, deep = ""] = location.hash.slice(1).split("/");
+  const switched = c && c !== COMP && COMPS.some(x => x.slug === c);
+  if (switched) switchComp(c, false);
   const t = TABS.some(([id]) => id === tab) ? tab : "status";
-  const sheet = /^(run|task|sub)=./.test(deep) ? deep : null;
-  if (deep.startsWith("compare=")) setSelection(deep.slice(8).split(",").filter(Boolean));
-  if (t !== TAB || !main.childElementCount) setTab(t, false);
+  const sheet = /^(run|task|sub|finding|sharing)=./.test(deep) ? deep : null;
+  if (deep.startsWith("compare=")) setSelection(deep.slice(8).split(",").filter(Boolean).map(decodeURIComponent));
+  if (switched || t !== TAB || !main.childElementCount) setTab(t, false);
   else if (deep.startsWith("compare=") && t === "training") load();
   if (!sheet) closeDrawer();
-  else if (!drawerState || drawerState.hash !== sheet) { const [k, v] = sheet.split("="); ({ run: showRun, task: showTask, sub: showSub })[k](decodeURIComponent(v), false); }
+  else if (!drawerState || drawerState.hash !== sheet) { const [k, v] = sheet.split("="); ({ run: showRun, task: showTask, sub: showSub, finding: showFinding, sharing: showSharing })[k](decodeURIComponent(v), false); }
 }
 window.addEventListener("popstate", route);
 window.addEventListener("hashchange", route);
@@ -2135,12 +2700,12 @@ function describeComp() {
   document.title = `${COMP} · kx`;
 }
 function switchComp(c, push = true) {
-  COMP = c; compSel.value = c; resetCompare(); loadSelection(); protosCache = null;
-  Object.assign(state, { histProtocol: "", lbProtocol: "", runsProtocol: "", findTag: "", runsStatus: "all" });  // another competition's protocols and tags mean nothing here
-  describeComp(); renderLinks();
   if (drawerState) closeDrawer();
-  if (push) { history.pushState(null, "", pageUrl(TAB)); drawerPushed = false; }
-  setTab(TAB, false);
+  COMP = c; compSel.value = c; resetCompare(); loadSelection();
+  Object.assign(state, { histProtocol: "", lbProtocol: "", runsProtocol: "", findTag: "", runsStatus: "all", runsQuery: "", taskQuery: "", findQuery: "", metricQuery: "" });  // another competition's protocols and tags mean nothing here
+  describeComp(); renderLinks();
+  setCount("status", 0);
+  if (push) setTab(TAB);  // Back/Forward restores the tab and drawer in route().
 }
 setInterval(() => {
   if (!document.hidden) {

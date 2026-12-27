@@ -127,9 +127,10 @@ def cmd_finding(a):
             f = findings.get(st, a.id)
             extra = ""
             if f["review_note"] or f["superseded_by"]:
-                extra = dim(f"\n  {f['reviewed_by']}: {f['review_note'] or ''}" + (f" (superseded by F{f['superseded_by']})"
+                extra = dim(f"\n  {f['reviewed_by']}: {f['review_note'] or ''}" + (f" (superseded by {f['superseded_by']})"
                                                                                     if f["superseded_by"] else ""))
-            return Out(f, _finding_line(f) + extra)
+            links = " · ".join([f["permanent"], *f["evidence_refs"]])
+            return Out(f, _finding_line(f) + extra + "\n  " + dim(links))
         if act in ("withdraw", "supersede"):
             status = {"withdraw": "withdrawn", "supersede": "superseded"}[act]
             f = findings.review(st, a.id, status, a.note or "", getattr(a, "by", None))

@@ -21,7 +21,7 @@ from kx.ledger.config import KxError
 from kx.ledger.store import Store, loads
 from kx.runs.progress import records, snapshot
 
-RANGE = re.compile(r"^r?(\d+)(?:-[\w~-]+)?\.\.r?(\d+)(?:-[\w~-]+)?$", re.I)  # r12..r20, r0012-fluent-sun..r0020-…
+RANGE = re.compile(r"^(?:(?P<writer>[a-z0-9_.~-]+)/)?r?(?P<lo>\d{1,18})(?:-[\w~-]+)?\.\.(?:(?P=writer)/)?r?(?P<hi>\d{1,18})(?:-[\w~-]+)?$", re.I)
 MISSING = object()
 
 
@@ -31,8 +31,20 @@ def expand(st: Store, refs) -> list[str]:
     out: list[str] = []
     for ref in refs:
         if m := RANGE.match(ref):
-            lo, hi = sorted((int(m[1]), int(m[2])))
-            ids = [r["id"] for r in st.all("SELECT id FROM runs WHERE n BETWEEN ? AND ? ORDER BY n, id", (lo, hi))]
+            lo, hi = sorted((int(m["lo"]), int(m["hi"])))
+            if m["writer"]:
+                writer = m["writer"].lower()
+                rows = st.all("""SELECT r.id, w.writer FROM runs r JOIN (
+                    SELECT uid, origin AS writer, origin_id AS n FROM runs
+                    UNION SELECT uid, writer, number FROM kx_aliases WHERE entity='runs'
+                    ) w ON w.uid=r.uid WHERE (w.writer=? OR w.writer GLOB ?) AND w.n BETWEEN ? AND ? ORDER BY w.n""",
+                              (writer, writer + "~*", lo, hi))
+                writers = sorted({r["writer"] for r in rows})
+                if len(writers) > 1:
+                    raise KxError(f"ambiguous range {ref!r}", fix="choose one writer: " + ", ".join(writers))
+            else:
+                rows = st.all("SELECT id FROM runs WHERE n BETWEEN ? AND ? ORDER BY n, id", (lo, hi))
+            ids = [r["id"] for r in rows]
             if not ids:
                 raise KxError(f"no runs numbered {lo} to {hi}", fix="kx runs")
         elif ref.lower().startswith("group:"):

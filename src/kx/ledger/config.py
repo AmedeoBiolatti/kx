@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import os
 import subprocess
 from dataclasses import dataclass, field
@@ -101,6 +102,31 @@ def worktrees_dir(main: Path) -> Path:
     return main / KX_DIR / "worktrees"
 
 
+def store_config(root: Path) -> Path:
+    """The local path override belongs to this clone and all its linked worktrees."""
+    return main_repo_root(root) / KX_DIR / "store.json"
+
+
+def _store_path(root, raw, override):
+    p = store_config(root)
+    if override is None and p.exists():
+        try:
+            override = json.loads(p.read_text())["path"]
+            if override is None:
+                raise ValueError
+        except (OSError, KeyError, TypeError, ValueError):
+            raise KxError(f"invalid local store path in {p}", fix="kx init --store PATH --no-data") from None
+    if override is not None and (not isinstance(override, str) or not override.strip() or any(ord(c) < 32 for c in override)):
+        raise KxError("invalid local store path", fix="kx init --store PATH --no-data")
+    store = Path(os.path.expandvars(str(override or raw.get("store") or default_store(root)))).expanduser()
+    main = main_repo_root(root)
+    store = (main / store).resolve()
+    if override is not None and (store == main or store.is_relative_to(main / ".git")):
+        raise KxError("keep the kx store separate from the Git checkout root and its .git directory",
+                      fix="kx init --store .kx/store --no-data")
+    return store
+
+
 def find_root(start: Path | None = None) -> Path:
     if env := os.environ.get("KX_ROOT"):
         return Path(env).expanduser().resolve()
@@ -118,7 +144,7 @@ def _mapping(raw: dict, key: str, path: Path) -> dict:
     return val
 
 
-def load(start: Path | None = None) -> Comp:
+def load(start: Path | None = None, *, store_override: str | None = None) -> Comp:
     root = find_root(start)
     path = root / CONFIG_NAME
     try:
@@ -150,9 +176,7 @@ def load(start: Path | None = None) -> Comp:
             raise ValueError
     except (TypeError, ValueError):
         raise KxError(f"{path}: z must be a positive number") from None
-    store = Path(os.path.expandvars(str(raw.get("store") or default_store(root)))).expanduser()
-    if not store.is_absolute():  # relative to the main checkout, so task worktrees find the same store
-        store = (main_repo_root(root) / store).resolve()
+    store = _store_path(root, raw, store_override)
     budgets = _mapping(raw, "budgets", path)
     from kx.guard.budgets import validate
     validate(budgets, path)

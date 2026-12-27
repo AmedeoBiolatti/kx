@@ -12,7 +12,7 @@ from kx.ledger import config
 from kx.ledger.store import Store
 from kx.remote import execute, hosts
 
-from conftest import commit, run_kx
+from conftest import commit, job_dir, run_kx
 
 TRAIN = """
 import kx
@@ -67,7 +67,7 @@ def test_remote_run_records_scores_notes_artifacts(box, comp, capsys):
     assert (d / "submission.csv").read_text().startswith("id,y") and "done training" in (d / "stdout.log").read_text()
     inf = json.loads((d / "remote.json").read_text())
     assert inf["exit"] == 0 and inf["hours"] is not None
-    assert (box / "demo" / "data").is_dir() and (box / "demo" / "runs" / out["run"] / "code.tar.gz").exists()
+    assert (box / "demo" / "data").is_dir() and (box / "demo" / "runs" / job_dir(out["run"]) / "code.tar.gz").exists()
     with Store(config.load()) as st:  # usd_per_hour x wall time, charged to the run's author
         assert st.one("SELECT COUNT(*) FROM usage WHERE metric='cloud_usd'")[0] == 1
 
@@ -95,7 +95,7 @@ def test_kill_and_stale_remote_run_shows_in_status(box, comp, capsys):
     (d / "remote.json").write_text(json.dumps(inf))
     code, st = run_kx("status", capsys=capsys)
     assert any(x["kind"] == "remote_run" and x["ref"] == out["run"] for x in st["needs_you"])
-    pid = box / "demo" / "runs" / out["run"] / "out" / ".remote" / "pid"
+    pid = box / "demo" / "runs" / job_dir(out["run"]) / "out" / ".remote" / "pid"
     for _ in range(100):
         if pid.exists():
             break
@@ -151,7 +151,7 @@ def test_ssh_transport(comp, tmp_path, monkeypatch, capsys):
     assert code == 0 and out["exit"] == 0
     code, show = run_kx("show", out["run"], capsys=capsys)
     assert show["status"] == "done" and show["scores"][0]["value"] == 0.8 and show["host"] == "far"
-    assert (tmp_path / "far" / "demo" / "runs" / out["run"] / "code.tar.gz").exists()
+    assert (tmp_path / "far" / "demo" / "runs" / job_dir(out["run"]) / "code.tar.gz").exists()
     code, data = run_kx("remote", "check", "far", capsys=capsys)
     assert data["checks"][0]["ok"]
 
@@ -204,7 +204,6 @@ def test_remote_add_explains_windows_and_unknown_names(tailnet, capsys):
 
 
 def test_host_torch_index_swaps_in_the_locked_version(comp):
-    from conftest import commit
     from kx.remote import script
     (comp / "uv.lock").write_text('version = 1\n\n[[package]]\nname = "torch"\nversion = "2.14.1+cpu"\n'
                                   'source = { registry = "https://download.pytorch.org/whl/cpu" }\n')
@@ -241,7 +240,7 @@ def test_big_files_stay_on_the_host_until_fetched(box, comp, capsys, monkeypatch
     commit(comp, "big")
     code, out = _exec(capsys, "--on", "box", "--detach", "--", "python", "big.py")
     d = Store(config.load()).run_dir(out["run"])
-    remote = box / "demo" / "runs" / out["run"] / "out"
+    remote = box / "demo" / "runs" / job_dir(out["run"]) / "out"
     for _ in range(200):
         if (remote / "small.json").exists():
             break
@@ -324,3 +323,18 @@ def test_kx_wait_copies_a_remote_run_back(box, comp, capsys):
     assert code == 0 and res["events"][0]["metric"] == "cv3"
     code, res = run_kx("wait", out["run"], "--poll", "0.2", "--timeout", "0.5", capsys=capsys)
     assert code == 0 and res["events"][0]["event"] == "done"
+
+
+def test_ship_only_the_kx_package_and_its_build_file(tmp_path):
+    from kx.remote import execute, hosts
+    from kx.setup import source
+    package, build = source.files()
+    target = tmp_path / "host" / "kx"
+    host = hosts.Host("local", local=True)
+    digest = execute.ship_kx(host.transport, str(target))
+    assert (target / "pyproject.toml").read_bytes() == build.read_bytes()
+    assert (target / "src/kx/__init__.py").read_bytes() == (package / "__init__.py").read_bytes()
+    assert (target / "src/kx/views/dashboard.html").is_file()
+    assert not list(target.rglob("__pycache__"))
+    assert [p.name for p in (target / "src").iterdir()] == ["kx"]
+    assert execute.ship_kx(host.transport, str(target)) == digest

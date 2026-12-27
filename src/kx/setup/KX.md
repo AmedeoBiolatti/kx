@@ -116,12 +116,14 @@ from kx, so what you say can be checked.
 
 ## Other machines
 
-Other machines and people share this ledger through `kx sync`: it sends what this machine wrote, brings theirs, then
-fetches Kaggle results (read-only). An agent working with a person runs it before `kx context` when starting a task
-and after finishing one, so the others see its runs and findings. Workers (`KX_AGENT` set) leave syncing to the person:
-their sandbox hides rclone's login. If `kx status` says this machine lost a task's claim (another machine started
-it first), stop working on that task: a `kx task done` or `wait` from here no longer changes it. In anything others
-read, write full ids (see below).
+Code and reports use ordinary Git. The next kx command imports records already fetched from `origin/kx/log`.
+Use `kx pull` for a history-only refresh. Check `kx status` for conflicts and missing files. `kx sync` checks
+Kaggle. If an existing v3 project still uses the old `share` folder, it can also transfer logs there.
+Leave publishing to the person unless explicitly asked. `kx push` publishes history and, with storage
+configured, uploads finished run records, submitted files and pending pins. `kx push --no-files` skips uploads.
+Workers (`KX_AGENT` set) leave publishing and credentialed transfers to the workspace.
+Use `kx storage list R` and `kx fetch R PATH` for a shared file, or `kx fetch R --records` for logs and curves.
+If a task claim is contested, pause that task and show the person `kx history conflicts`.
 
 ## Tasks and findings
 
@@ -135,8 +137,8 @@ read, write full ids (see below).
   `kx finding add "fold 3 leaks through user_id" --evidence r12 r15 --tag data`. Evidence must have ended
   (`kx wait rN` first; `--partial` records a finding on a run still going, and says so); a failed run shows its
   failure, not a result.
-- Other machines and people read what you write. In notes, outcomes and findings write the full id
-  (`r0012-fluent-sun`, `F3-bold-comet`): a bare `r12` means this machine's r12, and another machine may have one too.
+- Use `kx ref r12` to get a permanent name for shared notes and reports. Bare `r12` is local. References
+  such as `laptop/r12` and `desktop/r12` work in `--evidence` and other commands too.
 
 ## Kaggle
 

@@ -16,8 +16,9 @@ this conversation, else the last 24 hours. Say which you used.
 
 ## 2. Bring in the other machines' work
 
-If this machine shares its ledger (`share:` in `~/.config/kx/machine.yaml`), run `kx sync --ledger` first: it sends
-and brings the logs, nothing else. A worker (`KX_AGENT` set) cannot: say the summary covers this machine's view.
+kx indexes fetched Git history when the ledger opens. For a project sharing `kx/log`, use `kx pull` to refresh
+the history when online. Leave publishing to the person. If the remote is unavailable or you are a worker
+(`KX_AGENT` set), say the summary covers the history available in this checkout.
 
 ## 3. Gather (keep what is newer than the time)
 

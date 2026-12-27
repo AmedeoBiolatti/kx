@@ -27,6 +27,8 @@ def _protected(store: Store) -> dict[str, str]:
            store.all("SELECT id, run_id FROM submissions WHERE run_id IS NOT NULL")}
     out.update({r["run_id"]: f"a {r['kind']} was pushed from it" for r in
                 store.all("SELECT run_id, kind FROM pushes") if r["run_id"] not in out})
+    for r in store.all("SELECT id FROM runs WHERE uid IN (SELECT owner FROM kx_pins)"):
+        out.setdefault(r["id"], "pending pins awaiting kx push")
     best = best_run(store)
     if best is not None:
         out.setdefault(best, "the best run under the reference protocol")

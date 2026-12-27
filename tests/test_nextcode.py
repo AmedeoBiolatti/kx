@@ -584,3 +584,20 @@ def test_the_overview_settles_what_needs_you(comp, fake_kaggle, capsys, monkeypa
     p = event(capsys, p, "seen", "click")  # Got it: the next brief starts from now
     code, b = run_kx("brief", capsys=capsys)
     assert age_s(b["since"]) < 30
+
+
+def test_overview_click_keeps_the_drawn_run_when_older_history_arrives(comp, capsys, api):
+    from kx.ledger import config
+    from kx.ledger.store import Store
+    for v in (0.3, 0.4):
+        scored_run(str(v), {"f0": v})
+    before = open_(capsys, "overview")
+    earlier = scored_run("earlier", {"f0": 0.1})
+    with Store(config.load()) as st:
+        st.update("runs", {"created": "2025-01-01T00:00:00+00:00"}, id=earlier.id)
+    after = event(capsys, before, "scores", "chart-select", series=1, index=1)
+    assert page(after)["run"] == "r0002"
+    assert page(after)["plots"]["scores"] == ["r0003", "r0001", "r0002"]
+    assert [p["x"] for p in ids(after)["scores"]["chart"]["series"][1]["points"]] == [1, 2, 3]
+    opened = event(capsys, after, "scores", "chart-select", series=1, index=0)
+    assert page(opened)["run"] == "r0003"

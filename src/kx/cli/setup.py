@@ -1,4 +1,4 @@
-"""Commands: init, meta, data, export, import, doctor."""
+"""Commands: init, meta, data, backup, push, pull, history, doctor."""
 
 from __future__ import annotations
 
@@ -24,9 +24,7 @@ def cmd_init(a):
         done.append("git init")
     cy = root / "comp.yaml"
     meta = None
-    if cy.exists():
-        comp = config.load(root)
-    else:
+    if not cy.exists():
         slug = a.slug or root.name
         meta = competition.fetch(slug)
         inf = competition.infer(meta)["values"]
@@ -36,16 +34,32 @@ def cmd_init(a):
             user = client.username()
             a.kernel = f"{user}/{re.sub(r'[^a-z0-9]+', '-', slug.lower()).strip('-')[:50]}" if user else None
         vals = {"slug": slug, "kind": kind, "mode": a.mode or inf.get("mode", "rl" if kind == "simulation" else "predict"),
-                "metric": a.metric or "score", "direction": a.direction or "max", "store": a.store,
+                "metric": a.metric or "score", "direction": a.direction or "max",
                 "submission": {"daily_limit": inf.get("daily_limit", 5),
                                "file": a.file or ("submission.tar.gz" if kind == "simulation" else "submission.csv"),
                                **({"kernel": a.kernel, "kernel_dir": "kernel"} if kind == "code" and a.kernel else {})}}
         cy.write_text(scaffold.render_comp_yaml(vals))
         done.append(f"wrote comp.yaml (kind {kind}, mode {vals['mode']}: review it)")
-        comp = config.load(root)
-    if not comp.log_dir.is_dir():
-        Store(comp, create=True).close()
-        done.append(f"ledger: {comp.log_dir}")
+    comp = config.load(root, store_override=a.store)
+    from kx.runs import git
+    # A store inside the checkout can include multi-GB models and live SQLite WAL files.
+    # Exclude the directory locally even when it has a machine-specific name.
+    if comp.store.is_relative_to(comp.main_root) and comp.store != comp.main_root:
+        relative = comp.store.relative_to(comp.main_root).as_posix()
+        if relative.split("/")[0] != config.KX_DIR:
+            pattern = "".join(("\\" + c if c in "\\*?[]" else c) for c in relative)
+            git.exclude(f"/{pattern}/", comp.main_root)
+    fresh = not comp.log_dir.is_dir()
+    with Store(comp, create=True) as st:
+        if fresh:
+            done.append(f"ledger: {comp.log_dir}")
+        if st.setting("history_tip"):
+            done.append(f"indexed {st.setting('history_seq')} batches from kx/log · local writer {st.origin}")
+    if a.store:
+        from kx.runs.objects import atomic_json
+        local = config.store_config(root)
+        atomic_json(local, {"path": a.store})
+        done.append(f"local store: {comp.store} (saved in {local})")
     done += scaffold.write_agent_files(root)
     if not (root / competition.META_FILE).exists():
         try:
@@ -66,7 +80,10 @@ def cmd_init(a):
         done.append(data.link(comp))
     except OSError as e:
         done.append(f"data link: {e}")
-    done.append("next: uv sync && git add -A && git commit -m init && kx doctor")
+    if subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True).returncode:
+        done.append("next: uv sync && git add -A && git commit -m init && kx doctor")
+    else:
+        done.append("next: kx status · kx pull for shared history · kx doctor")
     return Out([d for d in done if d], "\n".join(f"  {d}" for d in done if d))
 
 
@@ -88,6 +105,56 @@ def cmd_data(a):
     got = data.download(comp, log=lambda s: print(f"kx: {s}", file=sys.stderr))
     data.link(comp)
     return Out(got, f"{len(got)} file(s) downloaded" if got else "data is up to date")
+
+
+def cmd_backup(a):
+    with Store(config.load(), import_log=False) as st:
+        p = st.backup(a.to)
+    return Out({"path": str(p)}, f"backup: {p}")
+
+
+def cmd_ref(a):
+    from kx.ledger import refs
+    with S() as st:
+        r = refs.describe(st, a.ref)
+        return Out(r, r["permanent"])
+
+
+def cmd_push(a):
+    from kx.ledger import share
+    with Store(config.load(), auto_backup=True, import_log=False) as st:
+        r = share.push(st, files=not a.no_files)
+    first = f"imported {share.describe(r['pulled'])}\n" if r["pulled"]["records"] else ""
+    warning = (f"\n  {r['unshared_submissions']} submitted file(s) have no shared copy. "
+               "Configure storage and run kx push on the submitting machine." if r["unshared_submissions"] else "")
+    if r["pending_files"]:
+        warning += f"\n  {r['pending_files']} files still pinned locally · run kx push to upload"
+    return Out(r, f"{first}{r['to']} · {r['records']} records published · {r['uploaded']} files uploaded{warning}")
+
+
+def cmd_pull(a):
+    from kx.ledger import share
+    with Store(config.load(), auto_backup=True, import_log=False) as st:
+        r = share.pull(st)
+    hint = " · kx history conflicts" if r["conflicts"] else ""
+    return Out(r, f"{r['from']} · {share.describe(r)}{hint}")
+
+
+def cmd_history(a):
+    from kx.ledger import reconcile, share
+    from kx.guard.actors import not_worker
+    import json
+    with S() as st:
+        if a.action == "verify":
+            r = share.verify(st)
+            return Out(r, f"replayed {r['records']} records from {r['batches']} batches in a fresh ledger")
+        if a.action == "conflicts":
+            rows = reconcile.conflicts(st)
+            return Out(rows, json.dumps(rows, indent=2, ensure_ascii=False) +
+                       "\nkx history resolve ID --ours or --theirs" if rows else "no history conflicts")
+        not_worker("resolving a history conflict")
+        r = reconcile.resolve(st, a.id, a.theirs)
+        return Out(r, f"conflict {r['id']} resolved · kept {r['kept']}")
 
 
 def cmd_export(a):
@@ -168,16 +235,32 @@ def register(cmd, group, action):
     s.add_argument("--direction", choices=("max", "min"))
     s.add_argument("--file")
     s.add_argument("--kernel")
-    s.add_argument("--store", help="ledger and data folder (default: .kx/store in the repo); a second repo for the "
-                                    "same competition needs its own")
+    s.add_argument("--store", help="ledger and data folder for this clone (default: .kx/store; does not move files)")
     s.add_argument("--no-data", action="store_true")
+    s = cmd("ref", cmd_ref, "permanent reference for a run, task, finding or submission")
+    s.add_argument("ref")
     cmd("meta", cmd_meta, "regenerate docs/competition.md from the Kaggle pages")
     s = cmd("data", cmd_data, "download missing or updated data and link it as data/")
     s.add_argument("--status", action="store_true")
     s.add_argument("--link", action="store_true")
+    s = cmd("backup", cmd_backup, "copy the ledger")
+    s.add_argument("--to")
+    s = cmd("push", cmd_push, "upload selected files and publish records on the Git branch kx/log")
+    s.add_argument("--no-files", action="store_true", help="publish metadata only and leave pending pins local")
+    cmd("pull", cmd_pull, "fetch and index kx/log without touching your code")
+    g = group("history", "inspect the Git history, verify a rebuild or resolve competing edits")
+    action(g, "verify", cmd_history, "replay the fetched history into a temporary fresh ledger")
+    action(g, "conflicts", cmd_history, "show both versions of each competing edit")
+    s = action(g, "resolve", cmd_history, "keep one version of a competing edit")
+    s.add_argument("id", type=int)
+    side = s.add_mutually_exclusive_group(required=True)
+    side.add_argument("--ours", action="store_true")
+    side.add_argument("--theirs", action="store_true")
     s = cmd("export", cmd_export, "the whole history (every log, this machine's run records) in one file")
     s.add_argument("path", nargs="?")
     s = cmd("import", cmd_import, "a kx export, or an old ledger (default: this store's ledger.sqlite from kx before "
                                   "the logs), into this one")
+    s.add_argument("path", nargs="?")
+    s = action(g, "import", cmd_import, "bring in a kx export or a previous ledger")
     s.add_argument("path", nargs="?")
     cmd("doctor", cmd_doctor, "is this repo ready? (Kaggle, git, data, files, workers)")

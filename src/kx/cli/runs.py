@@ -11,7 +11,7 @@ from pathlib import Path
 
 from kx.board import findings, tasks
 from kx.cli.common import Out, S
-from kx.ledger import config
+from kx.ledger import blobs, config, refs
 from kx.ledger.config import KxError
 from kx.ledger.store import Store, loads, norm_tags
 from kx.views.text import ago, bold, dim, dur, num, score, table, trunc, width
@@ -76,8 +76,9 @@ def _ran(run_id: str, code: int, **extra) -> Out:
     has to ask with kx show and kx compare."""
     from kx.runs.compare import outcome, outcome_line
     with S() as st:
+        permanent = st.portable("runs", run_id)
         o = None if extra.get("detached") else outcome(st, run_id)
-    return Out({"run": run_id, "exit": code, **extra, "result": o},
+    return Out({"run": run_id, "permanent": permanent, "exit": code, **extra, "result": o},
                f"{run_id}: {outcome_line(o)}" if o else None, code)
 
 
@@ -117,7 +118,9 @@ def _detach(a):
         for f in (started, log):
             f.unlink(missing_ok=True)
         tmp.rmdir()
-    return Out({"run": run, "detached": True, "pid": p.pid},
+    with S() as st:
+        permanent = st.portable("runs", run)
+    return Out({"run": run, "permanent": permanent, "detached": True, "pid": p.pid},
                f"{run} started in the background (pid {p.pid})\n"
                f"  kx wait {run} [--until 'val_auc>=0.9'] · kx show {run} · stop it: kill {p.pid}")
 
@@ -166,7 +169,7 @@ def cmd_runs(a):
         for r in rows:
             sc = vals.get(r["id"])
             other = None if sc else latest.get(r["id"])
-            d = {"run": r["id"], "status": r["status"], "kind": r["kind"], "created": r["created"], "author": r["author"],
+            d = {"run": r["id"], "permanent": refs.portable("runs", r), "status": r["status"], "kind": r["kind"], "created": r["created"], "author": r["author"],
                  "task": r["task"], "hypothesis": r["hypothesis"], "note": notes.get(r["id"]),
                  "score": dict(sc) if sc else None, "other_score": dict(other) if other else None,
                  "host": remote_host(st, r), "finished": r["finished"]}
@@ -210,6 +213,8 @@ def cmd_show(a):
         r = st.get_run(st.resolve(a.run))
         d = dict(r)
         d["run"] = r["id"]
+        d["permanent"] = refs.portable("runs", r)
+        d["shared_files"] = blobs.listing(st, r["uid"])
         for k in ("config", "env", "metrics"):
             d[k] = loads(d[k])
         d["command"] = loads(r["command"]) if r["command"] and r["command"].startswith("[") else r["command"]
@@ -238,6 +243,7 @@ def cmd_show(a):
                                                                     + (f" · {d['task']}" if d["task"] else "")),
              f"  {d['hypothesis'] or ''}"]
     cmd = " ".join(map(shlex.quote, d["command"])) if isinstance(d["command"], list) else d["command"]
+    lines.append(dim(f"  {d['permanent']}"))
     lines.append(dim(f"  git {(d['git_sha'] or '-')[:10]}{'+dirty' if d['git_dirty'] else ''} on {d['git_branch'] or '-'}"
                      f" · {cmd}" + (f" · on {d['remote']['host']}" if d["remote"] else "")))
     if d["finished"]:
@@ -276,6 +282,10 @@ def cmd_show(a):
         lines += ["", bold("artifacts") + dim(f"  {d['dir']}")]
         lines.append(table([[x["path"], f"{x['bytes'] / 1e6:.1f} MB" if x["bytes"] > 1e5 else f"{x['bytes']} B"]
                             for x in d["artifacts"][:20]], indent=2))
+    if d["shared_files"]:
+        lines += ["", bold("shared files") + dim(f"  kx fetch {d['run']} [PATH ...]")]
+        lines.append(table([[x["path"], x["role"], f"{x['size']:,} B", "pinned" if x["pending"] else "local" if x["local"] else "fetch"]
+                            for x in d["shared_files"][:20]], indent=2))
     on_host = (d["remote"] or {}).get("on_host")
     if on_host:
         lines += ["", bold(f"still on {d['remote']['host']}") + dim(f"  kx fetch {d['run']} [PATH ...]")]
@@ -327,7 +337,8 @@ def cmd_board(a):
             if top is not None and r["id"] != top["id"]:
                 c = compare_scores(dict(top), dict(r), p["direction"], st.comp.z, p["noise"])
                 vs = {"z": c.z, "verdict": c.verdict}
-            data.append({"rank": i + 1, "run": r["id"], "value": r["value"], "se": r["se"], "n": r["n"], "task": r["task"],
+            data.append({"rank": i + 1, "run": r["id"], "permanent": refs.portable("runs", r),
+                         "value": r["value"], "se": r["se"], "n": r["n"], "task": r["task"],
                          "group": r["grp"], "group_more": g["more"], "vs_best": vs, "hypothesis": r["hypothesis"]})
             vs_txt = "" if vs is None else (vs['verdict'] + (f" z={vs['z']:+.1f}" if vs["z"] is not None else ""))
             trows.append([i + 1, r["id"], score(r["value"], r["se"]), r["n"] or "", vs_txt,
@@ -392,16 +403,16 @@ def cmd_search(a):
         tagmap: dict[int, list[str]] = {}
         for t in st.all("SELECT run_id, tag FROM tags"):
             tagmap.setdefault(t["run_id"], []).append(t["tag"])
-        for r in st.all("SELECT id, hypothesis, config, git_branch, status, created FROM runs ORDER BY n DESC, created DESC"):
+        for r in st.all("SELECT id, origin, origin_id, hypothesis, config, git_branch, status, created FROM runs ORDER BY n DESC, created DESC"):
             blob = " ".join([r["hypothesis"] or "", r["config"] or "", r["git_branch"] or "", *notes.get(r["id"], []),
                              *tagmap.get(r["id"], [])])
             if match(blob):
-                runs.append({"run": r["id"], "status": r["status"], "hypothesis": r["hypothesis"],
+                runs.append({"run": r["id"], "permanent": refs.portable("runs", r), "status": r["status"], "hypothesis": r["hypothesis"],
                              "note": (notes.get(r["id"]) or [None])[-1]})
         fnd = [f for f in findings.listing(st, all_=True) if match(f["text"] + " " + " ".join(f["tags"]))]
         tsk = [t for t in tasks.listing(st, all_=True) if match(" ".join([t["title"], t["body"] or "", t["outcome"] or ""]))]
-    data = {"runs": runs[: a.n], "findings": [{"id": f['id'], "status": f["status"], "text": f["text"]} for f in fnd[: a.n]],
-            "tasks": [{"id": t['id'], "status": t["status"], "result": t["result"], "title": t["title"],
+    data = {"runs": runs[: a.n], "findings": [{"id": f["id"], "permanent": f["permanent"], "status": f["status"], "text": f["text"]} for f in fnd[: a.n]],
+            "tasks": [{"id": t["id"], "permanent": t["permanent"], "status": t["status"], "result": t["result"], "title": t["title"],
                        "outcome": t["outcome"]} for t in tsk[: a.n]]}
     lines = []
     if data["findings"]:
@@ -439,19 +450,50 @@ def cmd_tag(a):
     return Out({"run": run_id, "tags": t}, f"{run_id}: {', '.join(t) or 'no tags'}")
 
 
+def cmd_pin(a):
+    with S() as st:
+        r = blobs.pin(st, a.run, a.paths, remove=a.remove)
+    if a.remove:
+        return Out(r, f"{r['run']} · removed {r['removed']} pending pins · files kept")
+    return Out(r, f"{r['run']} · {len(r['files'])} files ({r['bytes']:,} bytes) · "
+                  + (f"{r['pending']} staged for kx push" if r["pending"] else "already shared"))
+
+
+def cmd_storage(a):
+    with S() as st:
+        owner = None
+        if a.run:
+            owner = "data" if a.run == "data" else st.get_run(st.resolve(a.run))["uid"]
+        names = {r["uid"]: (r["id"], refs.portable("runs", r))
+                 for r in st.all("SELECT id,origin,origin_id,uid FROM runs")}
+        names["data"] = ("data", "data")
+        files = []
+        for f in blobs.listing(st, owner):
+            if (a.missing and f["local"]) or (a.pending and not f["pending"]):
+                continue
+            local, permanent = names[f["owner"]]
+            files.append({**f, "run": local, "permanent": permanent})
+        files.sort(key=lambda f: (f["run"], f["path"]))
+        rows = [[f["run"], f["role"], f["path"], f"{f['size']:,}", "yes" if f["local"] else "no",
+                 "pinned" if f["pending"] else "shared", f["permanent"]] for f in files]
+        return Out(files, table(rows, ["run", "role", "path", "bytes", "here", "state", "reference"]) if rows else "no matching files")
+
+
 def cmd_fetch(a):
-    from kx.remote.execute import fetch
-    r = fetch(a.run, a.paths)
+    with S() as st:
+        r = blobs.fetch(st, a.run, a.paths, records=a.records)
     if r.get("all_here"):
         return Out(r, f"{r['run']}: all of it is here already (its copy on {r['host']} was deleted: storage.keep: here)")
-    left = r["on_host"]
-    return Out(r, f"{r['run']}: copied {'everything' if r['fetched'] == 'all' else ', '.join(r['fetched'])} from {r['host']}"
-                  + (f"; still there: {', '.join(x['path'] for x in left)}" if left else ""))
+    count = "all" if r["fetched"] == "all" else len(r["fetched"])
+    left = ", ".join(x["path"] for x in r["on_host"])
+    return Out(r, f"{r['run']} · {count} files fetched · {len(r.get('present', []))} already here"
+                  + (f" · still on {r['host']}: {left}" if left else ""))
 
 
 def cmd_gc(a):
     from kx.cli.common import argv
     from kx.guard import actors
+    from kx.guard.gate import confirmed
     from kx.runs import gc
     with S() as st:
         p = gc.plan(st, a.runs, a.failed_days)
@@ -463,7 +505,7 @@ def cmd_gc(a):
         text = "\n".join([table(rows, ["run", "frees", "why", ""]), *kept,
                           f"{len(p['runs'])} run(s), {p['bytes'] / 2**30:.2f} GB here. What kx recorded stays (scores, "
                           "notes, curves, logs' end); what the runs made goes."])
-        command = "kx " + " ".join(shlex.quote(x) for x in argv() if x not in ("-y", "--yes")) + " --yes"
+        command = confirmed(argv())
         if actors.current().worker:
             raise KxError("workers do not delete run files", code=3, data={"preview": p, "command": command},
                           fix=f"leave it to your person: they run `{command}`")
@@ -537,8 +579,8 @@ def register(cmd, group, action):
     s.add_argument("--detach", action="store_true", help="return once it started; it goes on in the background "
                    "(kx wait R; with --on: kx remote follow / sync)")
     s.add_argument("--detached-to", help=argparse.SUPPRESS)
-    s.add_argument("--needs", action="append", metavar="PATH", help="with --on: a part of the data folder besides "
-                   "Kaggle's files (e.g. derived/fp-v1), sent to the host if missing there (repeatable)")
+    s.add_argument("--needs", action="append", metavar="PATH", help="with --on: stage a data path (derived/fp-v1) "
+                   "or one run output (laptop/r42:ckpt/best.pt) for kx.output, repeatable")
     s.add_argument("cmd", nargs=argparse.REMAINDER)
     s = cmd("runs", cmd_runs, "recent runs, newest first (or the runs named), with --cols what you want of each")
     s.add_argument("runs", nargs="*", metavar="RUN", help="these runs: r12, r12..r20, group:NAME, latest, best")
@@ -577,7 +619,17 @@ def register(cmd, group, action):
     s.add_argument("--rm", action="store_true")
     s = cmd("path", cmd_path, "a run's artifact directory")
     s.add_argument("run")
-    s = cmd("fetch", cmd_fetch, "copy a remote run's big files (kept on its host) here: the paths given, or all")
+    s = cmd("pin", cmd_pin, "stage local files or directories for upload on the next kx push")
+    s.add_argument("--remove", action="store_true", help="cancel pending pins without deleting files or shared copies")
+    s.add_argument("run", help="a run reference or data")
+    s.add_argument("paths", nargs="+", help="paths inside the run directory or data")
+    g = group("storage", "shared file storage")
+    s = action(g, "list", cmd_storage, "list published or pinned files without downloading them")
+    s.add_argument("run", nargs="?", help="a run reference or data (default: all)")
+    s.add_argument("--missing", action="store_true", help="only files absent from this store")
+    s.add_argument("--pending", action="store_true", help="only local pins awaiting upload")
+    s = cmd("fetch", cmd_fetch, "fetch files from shared storage or the execution host, by path or all")
+    s.add_argument("--records", action="store_true", help="only fetch logs, training curves and tables")
     s.add_argument("run")
     s.add_argument("paths", nargs="*", help="relative to the run's dir, e.g. latest.pt")
     cmd("reap", cmd_reap, "close runs whose process died")

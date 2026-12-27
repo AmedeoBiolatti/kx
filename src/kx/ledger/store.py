@@ -1,19 +1,13 @@
-"""The ledger: one append-only log per writer (user@machine) in <store>/log/, and a SQLite cache of them.
+"""The v3 ledger retains its append-only log per writer (user@machine) and rebuildable SQLite cache.
 
-Every change is a line in this machine's log: a row inserted, updated or deleted, with when and by whom. Nobody but
-its writer appends to a log, so logs copied between machines (kx sync) never conflict. The cache (cache.sqlite) is
-the logs replayed in time order: queries read it; it is rebuilt when another writer's log changes, and dropped when
-its schema changes. A few columns only this machine needs (run heartbeats, when games were last fetched) and the
-`workers` table are kept in the cache only.
+Each change is a line in this machine's log. Imported Git records go through the same insert, update and
+delete paths as local edits, so a rebuild preserves the assigned IDs and every evidence link. Private Git
+state (the merge base, unpublished pins and conflicts) is separate in sharing.sqlite. Worker state, heartbeats
+and local settings stay in the cache.
 
-Runs, tasks, findings and submissions have ids made of a number and a name: r0012-fluent-sun, T4-quiet-otter. The
-number is the next one this machine knows of, the name a random one: two machines writing at the same time may pick
-the same number, not the same id. `r12` (or `12`, or `fluent-sun`) finds it when only one has that number here.
-
-Each entry has a random key (`u`): an entry seen twice (a log restored and kept beside the shared one, a renamed
-machine) is applied once. Two machines that did make the same id each have a full name for their row, the id and a
-suffix from its writer (r0012-fluent-sun~3f2a); the log refers to such a row by its full name, so every machine finds
-the same row whatever it shows it as.
+Legacy log entries have a key (`u`) and a logical clock. Replay deduplicates entries and disambiguates
+identical named IDs from two writers with a suffix. Git records use stable UIDs and portable original labels.
+Local named IDs such as r0012-fluent-sun and T4-quiet-otter continue to work.
 """
 
 from __future__ import annotations
@@ -33,7 +27,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from kx.ledger import names
+from kx.ledger import names, refs
 from kx.ledger.config import Comp, KxError
 
 SCHEMA = [
@@ -241,9 +235,11 @@ SCHEMA = [
     """CREATE TABLE ids (id TEXT NOT NULL, writer TEXT NOT NULL, local TEXT NOT NULL, first INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (id, writer))""",
 ]
-CACHE_VERSION = 3  # another version: the cache is dropped and rebuilt from the logs
+SCHEMA.extend(refs.schema())
+CACHE_VERSION = 4  # another version: the cache is dropped and rebuilt from the logs
 LOGGED = ("runs", "protocols", "scores", "notes", "tags", "findings", "finding_tags", "tasks", "task_notes", "artifacts",
-          "submissions", "submission_episodes", "submission_scores", "pushes", "lb_snapshots", "usage", "settings")
+          "submissions", "submission_episodes", "submission_scores", "pushes", "lb_snapshots", "usage", "settings",
+          "kx_aliases", "kx_files")
 LOCAL_COLUMNS = {"runs": ("heartbeat",), "submissions": ("episodes_at",)}
 LOCAL_SETTINGS = ("synced", "lb_bounds", "share", "clock", "last_entry", "lost_claims",
                   "current_task",  # current_task: {owner: the task they started last here}
@@ -255,7 +251,7 @@ REFS = {"runs": (("runs", "parent"), ("scores", "run_id"), ("notes", "run_id"), 
         "findings": (("finding_tags", "finding_id"), ("findings", "superseded_by")),
         "submissions": (("submission_episodes", "submission_id"), ("submission_scores", "submission_id"))}
 JSON_REFS = {"runs": (("findings", "evidence"),), "tasks": (("tasks", "depends"),)}
-ENTITIES = {"runs": "r", "tasks": "T", "findings": "F", "submissions": "S"}
+ENTITIES = refs.PREFIX
 WRITE_SQL = re.compile(r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(\w+)",
                        re.IGNORECASE)
 
@@ -267,7 +263,8 @@ TAG_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,39}$")
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # An import and the person acknowledging it often happen in the same second.
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def parse_ts(s) -> datetime | None:
@@ -328,7 +325,7 @@ def writer() -> str:
     from kx import sandbox
     m = sandbox.machine()
     user = str(m.get("user") or getpass.getuser())
-    host = str(m.get("name") or socket.gethostname().split(".")[0]).lower()
+    host = str(os.getenv("KX_MACHINE") or m.get("name") or socket.gethostname().split(".")[0]).lower()
     return re.sub(r"[^A-Za-z0-9_.@+-]", "-", f"{user}@{host}")
 
 
@@ -416,7 +413,7 @@ def missing_ledger(comp: Comp) -> KxError:
     backups = sorted((comp.store / "backups").glob("log-*.tar.gz"), key=lambda p: p.stat().st_mtime) \
         if (comp.store / "backups").is_dir() else []
     fix = "a new project, or this project's first command on this machine: kx init (it creates the ledger; then " \
-          "kx sync brings what other machines wrote). If the store moved or its disk is not mounted, point comp.yaml " \
+          "kx pull fetches shared history). If the store moved or its disk is not mounted, point comp.yaml " \
           "store: at it"
     if backups:
         fix += f"; to restore the newest backup: tar xzf {backups[-1]} -C {comp.store}"
@@ -424,7 +421,7 @@ def missing_ledger(comp: Comp) -> KxError:
 
 
 class Store:
-    def __init__(self, comp: Comp, *, auto_backup: bool = False, create: bool = False):
+    def __init__(self, comp: Comp, *, auto_backup: bool = False, create: bool = False, import_log: bool = True):
         self.comp = comp
         if not create and not comp.log_dir.is_dir() and not (comp.store / "ledger.sqlite").is_file():  # (kx import)
             from kx.ledger.sync import location
@@ -444,10 +441,18 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA busy_timeout=60000")
         self.db.execute("PRAGMA journal_mode=WAL")
-        self._prepare()
-        self._load_ids()
-        if auto_backup:
-            self.maybe_backup()
+        try:
+            self._prepare()
+            self._load_ids()
+            self.origin = refs.attach(self.db, comp, self.writer)
+            if import_log and os.environ.get("KX_AUTO_IMPORT") != "0":
+                from kx.ledger import share
+                share.import_fetched(self)
+            if auto_backup:
+                self.maybe_backup()
+        except BaseException:
+            self.close()
+            raise
 
     def close(self):
         self.db.close()
@@ -456,7 +461,7 @@ class Store:
 
     def _names(self) -> list[str]:
         """The names this store wrote under before this one (machine.yaml name: changed): their logs are still this
-        machine's, uploaded by kx sync, and so are the tasks, runs and budgets recorded under them."""
+        machine's, and so are the tasks, runs and budgets recorded under them."""
         p = self.comp.store / "writers"
         names = p.read_text().split() if p.exists() else []
         if self.writer not in names:
@@ -479,6 +484,20 @@ class Store:
     def mine(self, log: str) -> bool:
         """A log (or a row's writer) of this machine, under its name now or one it had."""
         return any(mine(log, w) for w in self.writers)
+
+    def local_origin(self, origin: str) -> bool:
+        if origin == self.origin:
+            return True
+        old = self.one("SELECT log FROM kx_origins WHERE origin=?", (origin,))
+        return bool(old and self.mine(old["log"]))
+
+    def portable(self, table: str, local: str) -> str:
+        if table not in ENTITIES:
+            raise KxError(f"unknown entity {table!r}")
+        row = self.one(f"SELECT origin, origin_id FROM {table} WHERE id=?", (local,))
+        if not row:
+            raise KxError(f"no {table[:-1]} {local}")
+        return refs.portable(table, row)
 
     def owners(self, name: str | None = None) -> tuple[str, ...]:
         """What a task's owner is when `name` (default: whoever runs this) holds it here: name@machine, under this
@@ -514,11 +533,18 @@ class Store:
     # -- writing: every change is a log line ----------------------------------------------------------------------
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, *, write=True):
         """BEGIN IMMEDIATE: concurrent writers here serialize. The changes go to the log just before COMMIT (a crash
         in between leaves lines the cache has not: the next open applies them)."""
         if self.db.in_transaction:
             yield
+            return
+        if not write:
+            self.db.execute("BEGIN")
+            try:
+                yield
+            finally:
+                self.db.execute("ROLLBACK")
             return
         self.db.execute("BEGIN IMMEDIATE")
         self._pending = []
@@ -542,6 +568,9 @@ class Store:
     def insert(self, t: str, row: dict, *, on: str | None = None) -> int:
         """Insert a row (on: 'ignore' when it may exist, 'replace' to overwrite it). Returns 1, or 0 when ignored
         (nothing is logged then)."""
+        if t in refs.IDENTIFIED:
+            row = dict(row)
+            refs.identify(t, row, self.origin)
         return self._write({"t": t, "op": "ins", "row": row, **({"on": on} if on else {})})
 
     def update(self, t: str, values: dict, **where) -> int:
@@ -660,6 +689,13 @@ class Store:
         cols = self._columns(t)
         if log is not None and self._ids["by"]:
             e = self._from_log(e, log.split("+", 1)[0])
+        if log is not None and op == "ins" and t in refs.IDENTIFIED:
+            row = dict(e["row"])
+            origin = row.get("origin")
+            if t in ENTITIES and not origin:
+                origin = refs.legacy_origin(self.db, log, key)
+            refs.identify(t, row, origin, entry=key)
+            e = {**e, "row": row}
         n = self._run(t, op, e, cols, log)
         if t == "submissions" and n:
             self._merge_taken()
@@ -947,7 +983,7 @@ class Store:
                                 LOCAL_SETTINGS)
             else:
                 self.db.execute(f"DELETE FROM {t}")
-        for t in ("ids", "entries", "sqlite_sequence"):
+        for t in ("ids", "entries", "kx_origins", "sqlite_sequence"):
             self.db.execute(f"DELETE FROM {t}")
         self._load_ids()
         streams, sizes = [], {}
@@ -1018,11 +1054,14 @@ class Store:
     # -- settings ------------------------------------------------------------------------------------------------
 
     def setting(self, key: str, default=None):
-        row = self.one("SELECT value FROM settings WHERE key=?", (key,))
+        table = "kx_meta" if key in ("history_tip", "history_seq") else "settings"
+        row = self.one(f"SELECT value FROM {table} WHERE key=?", (key,))
         return loads(row["value"]) if row else default
 
     def set_setting(self, key: str, value):
-        if key in LOCAL_SETTINGS:  # this machine's: not in the log
+        if key in ("history_tip", "history_seq"):
+            self.db.execute("INSERT OR REPLACE INTO kx_meta VALUES (?,?)", (key, dumps(value)))
+        elif key in LOCAL_SETTINGS:  # this machine's: not in the log
             if value is None:
                 self.db.execute("DELETE FROM settings WHERE key=?", (key,))
             else:
@@ -1040,6 +1079,8 @@ class Store:
         both used means this machine's one, else asks."""
         what = {"runs": "run", "tasks": "task", "findings": "finding", "submissions": "submission"}[t]
         s = str(ref).strip()
+        if "/" in s:
+            return refs.resolve(self, t, s)
         if t == "runs" and s.lower() in ("best", "latest"):
             if s.lower() == "best":
                 from kx.runs.protocol import best_run
@@ -1068,6 +1109,8 @@ class Store:
             num = m.group(1) or m.group(3)
             rows = self.all(f"SELECT id, writer FROM {t} WHERE name=?" + (" AND n=?" if num else ""),
                             (m.group(2).lower(), int(num)) if num else (m.group(2).lower(),))
+            if not rows and num:  # an original named ID before a Git import assigned a different local number
+                rows = self.all(f"SELECT id, writer FROM {t} WHERE name=? AND origin_id=?", (m.group(2).lower(), int(num)))
             if m.group(4):  # name~3f2a: the row of the writer the suffix is from
                 rows = [r for r in rows if full_id("", r["writer"] or "")[1:] == m.group(4).lower()]
         if not rows:
@@ -1099,7 +1142,7 @@ class Store:
         host (kx exec --on) are never stale here: `kx remote sync` closes them; another machine's runs, that machine."""
         out, host = [], socket.gethostname()
         for r in self.all("SELECT * FROM runs WHERE status='running'"):
-            if (self.run_dir(r["id"]) / "remote.json").exists() or (r["writer"] and not self.mine(r["writer"])):
+            if (self.run_dir(r["id"]) / "remote.json").exists() or not self.local_origin(r["origin"]):
                 continue
             if r["host"] == host and pid_alive(r["pid"], r["pid_start"]) is False:
                 out.append((r, f"process {r['pid']} is gone"))

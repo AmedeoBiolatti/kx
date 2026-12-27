@@ -74,6 +74,89 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_chart_labels_and_storage_commands_keep_the_right_references():
+    """Run numbers may go backwards. A copied fetch command must be valid even for a tricky filename."""
+    import json
+    import shlex
+
+    from kx.cli.main import build_parser
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    page = Path(__file__).parents[1] / "src/kx/views/dashboard.html"
+    script = r'''
+const fs = require("fs"), vm = require("vm"), assert = require("assert/strict");
+const page = fs.readFileSync(process.argv[1], "utf8");
+const ctx = vm.createContext({showRun: id => id});
+for (const [start, end] of [["function ticksBetween(", "const dayTicks"],
+    ["function originOf(", "function scorePanel("], ["function fetchCommand(", "function fileRow("]]) {
+  vm.runInContext(page.slice(page.indexOf(start), page.indexOf(end)), ctx);
+}
+const axis = ctx.runAxis([{x:1, run:"r0035"}, {x:2, run:"r0001", permanent:"gpu~0123456789ab/r35"}]);
+assert.equal(axis.xFmt(2), "r0001");
+assert.equal(axis.onPoint(2), "r0001");
+assert.match(axis.tipTitle(2), /r0001 · gpu/);
+assert.equal(axis.xFmt(1), "r0035");
+assert.equal(axis.onPoint(1), "r0035");
+assert.deepEqual([...axis.xTicks(1, 2, 6)], [1, 2]);
+assert.deepEqual([...axis.xTicks(21, 51, 3)], [21, 31, 41, 51]);
+assert.match(ctx.searchRefs({run:"r0001", permanent:"gpu~0123456789ab/r35"}), /r0001 .*gpu\/r35/);
+for (const [low, high] of [[1e-24, 2e-24], [1, 1 + Number.EPSILON], [-5, 6]]) {
+  const ticks = ctx.niceTicks(low, high);
+  assert(ticks.length && ticks.length < 20);
+  assert(ticks.every(t => Number.isFinite(t) && t >= low && t <= high));
+}
+const paths = JSON.parse(process.argv[2]);
+console.log(JSON.stringify(paths.map(p => ctx.fetchCommand("gpu~0123456789ab/r35", p))));
+'''
+    paths = ["model/best.pt", "fold's weights.bin", "--records", "a file $HOME [1]", "~/model.bin"]
+    result = subprocess.run([node, "-e", script, str(page), json.dumps(paths)], text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+    parser = build_parser()
+    for path, cmd in zip(paths, json.loads(result.stdout), strict=True):
+        assert cmd == "kx fetch -- gpu~0123456789ab/r35 " + shlex.quote(path)
+        args = parser.parse_args(shlex.split(cmd)[1:])
+        assert args.run == "gpu~0123456789ab/r35" and args.paths == [path] and not args.records
+
+
+def test_training_links_keep_missing_runs_and_collapse_aliases():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    page = Path(__file__).parents[1] / "src/kx/views/dashboard.html"
+    script = r'''
+const fs = require("fs"), vm = require("vm"), assert = require("assert/strict");
+const page = fs.readFileSync(process.argv[1], "utf8");
+const run = {run:"r0003", permanent:"laptop~0123456789ab/r2"};
+const other = {run:"r0002", permanent:"gpu~0123456789ab/r2"};
+let fetched = false;
+const ctx = vm.createContext({COMP:"demo", cmpRun: async ref => {
+  if (ref === run.run || ref === run.permanent) return run;
+  if (ref !== other.permanent) throw new Error("offline");
+  if (fetched) return other;
+  throw Object.assign(new Error("not here"), {status:400, fix:"kx pull"});
+}});
+vm.runInContext(page.slice(page.indexOf("function pageUrl("), page.indexOf("function dhead(")), ctx);
+vm.runInContext(page.slice(page.indexOf("async function resolveSelection("), page.indexOf("async function renderTraining(")), ctx);
+(async () => {
+  const refs = [other.permanent, run.run, run.permanent];
+  const before = await ctx.resolveSelection(refs);
+  assert.equal(before.length, 2);
+  assert.equal(before[0].fix, "kx pull");
+  const link = "?comp=demo#training/compare=gpu~0123456789ab%2Fr2,laptop~0123456789ab%2Fr2";
+  assert.equal(ctx.trainingUrl(before), link);
+  fetched = true;
+  const after = await ctx.resolveSelection(refs);
+  assert.deepEqual([...after], [other, run]);
+  assert.equal(ctx.trainingUrl(after), link);
+  await assert.rejects(ctx.resolveSelection(["offline"]), /offline/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    result = subprocess.run([node, "-e", script, str(page)], text=True, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_an_idle_connection_does_not_hold_up_the_dashboard():
     """Browsers open connections ahead of time and send nothing on them; the server must answer the others meanwhile."""
     import socket
@@ -205,7 +288,7 @@ function source(name) {  // a top-level function of the page, by its braces
   return body.slice(at, i + 1);
 }
 const context = vm.createContext({});
-vm.runInContext(['lo', 'hi', 'niceTicks', 'intTicks', 'interpAt', 'lineAt', 'meanBand', 'flatten', 'seedKey', 'fmt', 'compact', 'xAxis', 'dur'].map(source).join('\n'), context);
+vm.runInContext(['lo', 'hi', 'ticksBetween', 'niceTicks', 'intTicks', 'interpAt', 'lineAt', 'meanBand', 'flatten', 'seedKey', 'fmt', 'compact', 'xAxis', 'dur'].map(source).join('\n'), context);
 const c = context, eq = (x, y) => assert.equal(JSON.stringify(x), JSON.stringify(y));  // arrays of another context
 eq(c.intTicks(74, 75, 5), [74, 75]);  // not r0074 r0074 r0074 r0075
 const counter = [{step: 0, v: 0}, {step: 10, v: 1000}, {step: 20, v: 3000}];

@@ -54,17 +54,15 @@ def build(store: Store, run_id: str, file_: str | None = None, actor: str | None
     if run["status"] != "done":
         raise KxError(f"{run_id} is {run['status']}, not done")
     name = file_ or store.comp.submission.get("file", "submission.csv")
-    src = store.run_dir(run_id) / name
-    if not src.is_file():
-        raise KxError(f"{src} does not exist", fix=f"write it from the run with r.artifact({name!r}), or pass --file NAME")
+    from kx.ledger import blobs
+    src = blobs.resolve(store, run_id, name)
     digest = sha256(src)
     row = store.one("SELECT * FROM artifacts WHERE sha=?", (digest,))
     if row is not None:
-        p = file(store, row)
-        if not p.is_file():  # recorded by another machine, its file not shared: the same bytes from here
-            p.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, p)
-            os.chmod(p, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+        p = blobs.safe(store.comp.store, row["path"])
+        if not p.exists():
+            blobs._install(p, digest, src.stat().st_size, src)
+            p.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
         verify(store, row)
         if row["run_id"] != run_id:
             print(f"kx: note: {run_id}'s {name} is byte-identical to {row['run_id']}'s artifact")
@@ -92,6 +90,34 @@ def verify(store: Store, art) -> None:
     if sha256(path) != art["sha"]:
         raise KxError(f"artifact {art['sha'][:12]} was modified on disk ({path}); submit the run again to rebuild it")
 
+
+# Executed in the same confined subprocess as a custom smoke check. Load a scratch copy
+# in a fresh namespace, including when a second machine fetched the artifact from storage.
+SIM_LOAD = r"""
+import os, shutil, sys, tarfile, zipfile
+from pathlib import Path
+
+art, root = map(Path, sys.argv[1:3])
+root.mkdir()
+if art.suffix == ".py":
+    shutil.copyfile(art, root / "main.py")
+elif zipfile.is_zipfile(art):
+    with zipfile.ZipFile(art) as archive:
+        archive.extractall(root)
+elif tarfile.is_tarfile(art):
+    with tarfile.open(art) as archive:
+        archive.extractall(root, filter="data")
+main = min(root.rglob("main.py"), key=lambda p: (len(p.parts), str(p)), default=None)
+if not main:
+    sys.exit("no main.py in the submission")
+os.chdir(main.parent)
+env = {}
+exec(compile(main.read_bytes(), str(main), "exec"), env)
+agent = next((v for v in reversed(env.values()) if callable(v)), None)
+if agent is None:
+    sys.exit("no callable loaded from main.py")
+print("loaded", getattr(agent, "__name__", type(agent).__name__))
+"""
 
 
 def smoke_enabled(comp) -> bool:

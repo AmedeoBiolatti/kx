@@ -16,6 +16,7 @@ import re
 import shutil
 from pathlib import Path
 
+from kx.setup import source
 
 TEMPLATE = Path(__file__).parent / "KX.md"
 SKILLS = Path(__file__).parent / "skills"  # kx-explain, kx-catch-up, kx-video: for the agent the person works with
@@ -259,14 +260,7 @@ def _readme(v: dict, meta: dict | None) -> str:
     return "\n".join(lines)
 
 
-def _pyproject(v: dict, root: Path) -> str:
-    import kx
-    kx_repo = Path(kx.__file__).resolve().parents[2]
-    source = ""
-    if (kx_repo / "pyproject.toml").exists():
-        rel = os.path.relpath(kx_repo, root)
-        where = rel if not rel.startswith(os.path.join("..", "..", "..")) else str(kx_repo)  # ../kx next door, else absolute
-        source = f'\n[tool.uv.sources]\nkx = {{ path = "{where}", editable = true }}\n'
+def _pyproject(v: dict) -> str:
     return f'''[project]
 name = "{re.sub(r"[^a-z0-9]+", "-", v["slug"].lower()).strip("-")}"
 version = "0.1.0"
@@ -279,14 +273,17 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/comp"]
-{source}'''
+
+[tool.uv.sources]
+kx = {{ path = "{source.LOCAL}", editable = true }}
+'''
 
 
 def write_skeleton(root: Path, v: dict, meta: dict | None = None) -> list[str]:
     """The folders and starter files; nothing that exists is touched."""
     files = {
         "README.md": _readme(v, meta),
-        "pyproject.toml": _pyproject(v, root),
+        "pyproject.toml": _pyproject(v),
         "src/comp/__init__.py": '"""This competition\'s code: import it as `comp` (e.g. from comp.evaluate import protocol)."""\n',
         "src/comp/evaluate.py": EVALUATE.replace("{metric}", str(v.get("metric") or "score")),
         "scripts/README.md": GITKEEP["scripts"],
@@ -309,4 +306,5 @@ def write_skeleton(root: Path, v: dict, meta: dict | None = None) -> list[str]:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
         done.append(rel)
+    source.link(root)
     return [f"created {', '.join(done)}"] if done else []

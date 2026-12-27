@@ -54,8 +54,9 @@ def push_kernel(store: Store, run_id: str, *, dry_run: bool = False) -> dict | s
         datasets = _attached_datasets(store, meta, check_ready=not dry_run)
         code = folder / str(meta.get("code_file") or "")
         if code.is_file() and PLACEHOLDER in code.read_text():
-            code.write_text(fill_placeholder(code.read_text(), {"run": run_id, "git_sha": run["git_sha"],
-                                                                "datasets": {d: v["run"] for d, v in datasets.items()}}))
+            code.write_text(fill_placeholder(code.read_text(), {"run": run_id, "uid": run["uid"], "git_sha": run["git_sha"],
+                                                                "datasets": {d: v["run"] for d, v in datasets.items()},
+                                                                "dataset_uids": {d: v["uid"] for d, v in datasets.items()}}))
         if meta.get("id") != kernel:
             raise KxError(f"kernel-metadata.json id is {meta.get('id')!r}, comp.yaml submission.kernel is {kernel!r}")
         note = ""
@@ -118,7 +119,7 @@ def _attached_datasets(store: Store, meta: dict, check_ready: bool) -> dict:
             status, version = kaggle.dataset_status(ref)
         except KxError as e:
             status, version = f"unknown: {str(e).splitlines()[0]}", None
-        out[ref] = {"run": row["run_id"], "status": status, "version": version}
+        out[ref] = {"run": row["run_id"], "uid": store.get_run(row["run_id"])["uid"], "status": status, "version": version}
         want = row["version"]
         behind = want is not None and (version is None or version < want)
         if behind and status == "ready":
@@ -155,6 +156,11 @@ def push_dataset(store: Store, run_id: str, path: str, *, message: str = "", cre
     run = store.get_run(run_id)
     if run["status"] != "done":
         raise KxError(f"{run_id} is {run['status']}, not done")
+    from kx.ledger import blobs
+    # A previous fetch may have brought back only one file of the shared dataset.
+    if any(f["role"] == "output" and f["path"].startswith(path.rstrip("/") + "/")
+           for f in blobs.listing(store, run["uid"])):
+        blobs.fetch(store, run_id, [path.rstrip("/")])
     in_run = store.run_dir(run_id) / path
     folder = in_run if in_run.is_dir() else Path(path).resolve()
     if not folder.is_dir():
@@ -163,12 +169,12 @@ def push_dataset(store: Store, run_id: str, path: str, *, message: str = "", cre
     if not dataset or "/" not in dataset:
         raise KxError(f"{folder}/dataset-metadata.json needs an id <user>/<dataset-slug>")
     source = f"artifact:{path}" if folder == in_run else str(folder)
-    full_msg = f"kx:{run_id} {(run['git_sha'] or 'nogit')[:7]} {message}".strip()
+    full_msg = f"kx:{run_id}@{run['uid']} {(run['git_sha'] or 'nogit')[:7]} {message}".strip()
     if dry_run:
         size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
         return {"dataset": dataset, "action": "create" if create else "new version", "source": source,
                 "message": full_msg, "size_mb": round(size / 2**20, 1), "run": run_id}
-    (folder / DATASET_MARK).write_text(json.dumps({"run": run_id, "git_sha": run["git_sha"], "pushed": now()}) + "\n")
+    (folder / DATASET_MARK).write_text(json.dumps({"run": run_id, "uid": run["uid"], "git_sha": run["git_sha"], "pushed": now()}) + "\n")
     before = 0 if create else _version_now(dataset)
     out = kaggle.dataset_version(folder, full_msg, create=create)
     landed = re.search(r"kaggle\.com/datasets/([\w-]+/[\w-]+)", out)

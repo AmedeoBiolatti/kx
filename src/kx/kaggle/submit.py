@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -16,7 +17,8 @@ from kx.ledger.config import KxError
 from kx.ledger.store import Store, norm_ts, now, parse_ts
 from kx.runs.protocol import KAGGLE_PRIVATE, KAGGLE_PUBLIC, ensure_kaggle_protocols, reference
 
-TAG = re.compile(r"\bkx:(r\d+(?:-[a-z]+-[a-z]+)?)\b")  # the run a submission came from, in its message
+# Accept pre-Git v3 names. Current messages also identify the run and receipt before their Git records arrive.
+TAG = re.compile(r"\bkx:(r\d+(?:-[a-z]+(?:-[a-z]+)+(?:~[0-9a-f]{4})?)?)(?:@([A-Za-z0-9_-]+)(?:\+([0-9a-f]{24}))?)?\b")
 LADDER_FRESH_S = 600
 
 
@@ -146,7 +148,8 @@ def plan(store: Store, run_id: str, message: str, *, file: str | None = None, ke
     if not early and (lp := ladder_problem(store)):
         problems.append(lp)
     sha7 = (run["git_sha"] or "nogit")[:7]
-    full_msg = f"kx:{run_id} {sha7} {message}".strip()
+    submission_uid = secrets.token_hex(12)
+    full_msg = f"kx:{run_id}@{run['uid']}+{submission_uid} {sha7} {message}".strip()
     out_name = file or comp.submission.get("file", "submission.csv")
     preview = {"run": run_id, "hypothesis": run["hypothesis"], "git": sha7 + ("+dirty" if run["git_dirty"] else ""),
                "message": full_msg, "slots": f"{sl['used'] + 1}/{limit} today" if limit else "no daily limit known",
@@ -189,6 +192,7 @@ def plan(store: Store, run_id: str, message: str, *, file: str | None = None, ke
     preview["_target"], preview["_kernel"] = target, (kernel, version) if comp.kind == "code" else None
     preview["_artifact"] = None if comp.kind == "code" else art["sha"]
     preview["_out_name"] = out_name
+    preview["_uid"] = submission_uid
     return preview
 
 
@@ -214,7 +218,7 @@ def submit(store: Store, actor, run_ref, message: str, *, why: str | None = None
                          (*store.writers, (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")))
         if dupe:
             raise KxError(f"{dupe['id']} was sent but kx does not know whether Kaggle got it", fix="kx sync")
-        sid = store.new("submissions", {"run_id": run_id, "task": task, "created": now(), "actor": actor.name,
+        sid = store.new("submissions", {"uid": p["_uid"], "run_id": run_id, "task": task, "created": now(), "actor": actor.name,
                                         "message": p["message"], "why": why, "expect": expect, "kind": comp.kind,
                                         "target": p["_target"], "artifact": p["_artifact"], "status": "inflight"})
         budgets.charge(store, actor, "submissions", 1, sid)  # Kaggle counts one it got, whatever kx hears back
@@ -295,22 +299,36 @@ def sync_submissions(store: Store, remote: list[dict] | None = None, games: bool
         desc = s.get("description") or ""
         vals = {"status": _status(s.get("status")), "public": kaggle.to_float(s.get("publicScore")),
                 "private": kaggle.to_float(s.get("privateScore"))}
-        # the submission kx made first (another machine may have taken it as external before its log came)
-        row = store.one("SELECT * FROM submissions WHERE ref=? AND kind IS NOT 'external'", (ref,)) or \
-            store.one("SELECT * FROM submissions WHERE ref IS NULL AND message=? ORDER BY created, n LIMIT 1", (desc,)) or \
+        match = TAG.search(desc)
+        uid = match[3] if match else None
+        run_id = None
+        if match and match[2]:
+            linked = store.one("SELECT id FROM runs WHERE uid=?", (match[2],))
+            run_id = linked["id"] if linked else None
+        elif match and ("-" in match[1] or not store.setting("history_tip")):
+            try:
+                run_id = store.resolve(match[1])
+            except KxError:
+                pass
+        row = store.one("SELECT * FROM submissions WHERE ref=? AND kind IS NOT 'external' LIMIT 1", (ref,)) or \
+            store.one("SELECT * FROM submissions WHERE ref IS NULL AND (uid=? OR message=?) "
+                      "ORDER BY uid=? DESC, created, n LIMIT 1", (uid, desc, uid)) or \
             store.one("SELECT * FROM submissions WHERE ref=?", (ref,))
-        if row:  # only a change is written (and logged)
+        if row:
+            if run_id and not row["run_id"]:
+                vals["run_id"] = run_id
             if row["ref"] != ref or any(row[k] != v for k, v in vals.items()):
                 store.update("submissions", {"ref": ref, **vals, "updated": now()}, id=row["id"])
                 updated += 1
             continue
-        m = TAG.search(desc)
-        try:
-            run_id = store.resolve(m.group(1)) if m else None
-        except KxError:
-            run_id = None
-        store.new("submissions", {"ref": ref, "run_id": run_id, "created": norm_ts(s.get("date")), "message": desc,
-                                  "kind": "external", "target": s.get("fileName"), **vals, "updated": now()})
+        if uid:
+            from kx.ledger.sync import location
+            # A pasted description is a different receipt. Legacy shares reconcile external copies by Kaggle ref.
+            if (store.one("SELECT 1 FROM submissions WHERE uid=?", (uid,))
+                    or not store.setting("history_tip") and location(comp)):
+                uid = None
+        store.new("submissions", {"ref": ref, "run_id": run_id, "uid": uid, "created": norm_ts(s.get("date")),
+                                  "message": desc, "kind": "external", "target": s.get("fileName"), **vals, "updated": now()})
         new += 1
     try:
         _explain_failures(store, remote)

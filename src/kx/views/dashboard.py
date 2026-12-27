@@ -19,7 +19,7 @@ import threading
 from contextlib import redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from kx.ledger import config
 from kx.ledger.config import KxError
@@ -41,6 +41,7 @@ ROUTES = {  # path -> kx argv builder from the query string
     "subs": lambda q: ["subs", "-n", q.get("n", "30")],
     "workers": lambda q: ["workers", "--all"],
     "budget": lambda q: ["budget"],
+    "storage": lambda q: ["storage", "list"],
     "brief": lambda q: ["brief"] + (["--hours", q["hours"]] if q.get("hours") else []),
 }
 
@@ -104,10 +105,11 @@ def sync(root: Path) -> tuple[int, dict]:
 
 
 def history(root: Path, protocol: str | None = None) -> dict:
-    """Scores under `protocol` (default: the reference) in run order (discarded runs left out, as on the board), with
+    """Scores under `protocol` in start order (discarded runs left out, as on the board), with
     the best so far and each run's reported numeric metrics
     (r.log / logged_metrics.json), for the score-over-time and metrics-over-time charts. `protocols` lists every
     protocol with a scored run, for the picker."""
+    from kx.ledger import refs
     from kx.ledger.store import Store, loads
     from kx.runs.progress import number
     from kx.runs.protocol import reference
@@ -116,20 +118,24 @@ def history(root: Path, protocol: str | None = None) -> dict:
         live = "r.status='done' AND r.id NOT IN (SELECT run_id FROM tags WHERE tag='discarded')"
         protos = [{"id": r["id"], "n": r["n"]} for r in st.all(
             f"SELECT s.protocol_id id, COUNT(*) n FROM scores s JOIN runs r ON r.id=s.run_id WHERE {live} "
-            "GROUP BY s.protocol_id ORDER BY (s.protocol_id=?) DESC, (s.protocol_id LIKE 'kaggle:%'), n DESC", (ref["id"] or "",))]
-        pid = protocol if any(p["id"] == protocol for p in protos) else ref["id"]
+            "GROUP BY s.protocol_id ORDER BY (s.protocol_id=?) DESC, (s.protocol_id LIKE 'kaggle:%'), n DESC, s.protocol_id",
+            (ref["id"] or "",))]
+        # A fresh reference can have no scores yet. Keep older results selectable, even with just one protocol.
+        pid = protocol if any(p["id"] == protocol for p in protos) else protos[0]["id"] if protos else None
         if not pid:
             return {"reference": ref, "protocol": None, "protocols": protos, "points": []}
         direction = st.protocol(pid)["direction"]
-        rows = st.all("SELECT r.id, r.n, r.created, r.hypothesis, r.metrics, s.value, s.se FROM scores s JOIN runs r ON r.id=s.run_id "
-                      f"WHERE s.protocol_id=? AND {live} ORDER BY r.n, r.id", (pid,))
+        # An imported run can have any local number. Use the same tie-break as the board, stable across clones.
+        rows = st.all("SELECT r.id, r.n, r.origin, r.origin_id, r.created, r.hypothesis, r.metrics, s.value, s.se "
+                      f"FROM scores s JOIN runs r ON r.id=s.run_id WHERE s.protocol_id=? AND {live} "
+                      "ORDER BY r.created, r.origin, r.origin_id, r.uid", (pid,))
         best, pts = None, []
         for r in rows:
             if best is None or (r["value"] > best if direction == "max" else r["value"] < best):
                 best = r["value"]
             metrics = loads(r["metrics"]) or {}
-            pts.append({"run": r["id"], "n": r["n"], "created": r["created"], "value": r["value"], "se": r["se"], "best": best,
-                        "hypothesis": r["hypothesis"],
+            pts.append({"run": r["id"], "n": r["n"], "permanent": refs.portable("runs", r), "created": r["created"],
+                        "value": r["value"], "se": r["se"], "best": best, "hypothesis": r["hypothesis"],
                         "metrics": {k: v for k, v in metrics.items() if number(v)} if isinstance(metrics, dict) else {}})
         return {"reference": ref, "protocol": pid, "protocols": protos, "direction": direction, "points": pts}
 
@@ -139,13 +145,14 @@ def leaderboard(root: Path, protocol: str | None = None) -> dict:
     lines) taken at each kx sync, the range each medal line can have had before the first (submit.lb_bounds), and local
     vs public score for every run with both, under `protocol` (default: the
     reference), with a least-squares line once there are two."""
+    from kx.ledger import refs
     from kx.ledger.store import Store
     from kx.runs.protocol import KAGGLE_PUBLIC, reference
     with Store(config.load(root)) as st:
         ref = reference(st)
-        subs = [{"id": r["id"], "created": r["created"], "public": r["public"], "private": r["private"],
+        subs = [{"id": r["id"], "permanent": refs.portable("submissions", r), "created": r["created"], "public": r["public"], "private": r["private"],
                  "run": r["run_id"] if r["run_id"] else None, "message": r["message"]}
-                for r in st.all("SELECT * FROM submissions WHERE public IS NOT NULL ORDER BY created, n")]
+                for r in st.all("SELECT * FROM submissions WHERE public IS NOT NULL ORDER BY created, origin, origin_id, uid")]
         snaps = [dict(r) for r in st.all("SELECT * FROM lb_snapshots ORDER BY ts")]
         bounds = st.setting("lb_bounds")
         protos = [{"id": r["id"], "n": r["n"]} for r in st.all(
@@ -157,7 +164,7 @@ def leaderboard(root: Path, protocol: str | None = None) -> dict:
                   "public": r["public"], "submissions": r["n"]}
                  for r in st.all("SELECT r.id, r.hypothesis, s.value local, s.se, k.value public, k.n FROM scores s "
                                  "JOIN scores k ON k.run_id=s.run_id AND k.protocol_id=? JOIN runs r ON r.id=s.run_id "
-                                 "WHERE s.protocol_id=? ORDER BY r.n, r.id", (KAGGLE_PUBLIC, pid))] if pid else []
+                                 "WHERE s.protocol_id=? ORDER BY r.created, r.origin, r.origin_id, r.uid", (KAGGLE_PUBLIC, pid))] if pid else []
     fit = None
     if len(pairs) >= 2:
         xs, ys = [p["local"] for p in pairs], [p["public"] for p in pairs]
@@ -179,8 +186,7 @@ def not_ready(comp) -> KxError | None:
         return None
     if (comp.store / "ledger.sqlite").is_file():
         return KxError("its ledger is from kx v2, not imported yet", fix=f"cd {comp.main_root} && kx import")
-    return KxError(f"no ledger at {comp.log_dir}", fix=f"cd {comp.main_root} && kx init (then kx sync for what other "
-                   "machines wrote)")
+    return KxError(f"no ledger at {comp.log_dir}", fix=f"cd {comp.main_root} && kx init --no-data (then kx pull for shared history)")
 
 
 def describe(name: str, root: Path) -> dict:
@@ -250,9 +256,11 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path in ("/", "/index.html"):
-            page = TEMPLATE.read_text().replace("__KX_TOKEN__", self.token).replace("__KX_DEFAULT__", self.default)
+            # The folder name is a JavaScript string literal, even if it contains quotes or '<'.
+            default = json.dumps(self.default).replace("<", "\\u003c")
+            page = TEMPLATE.read_text().replace("__KX_TOKEN__", self.token).replace('"__KX_DEFAULT__"', default)
             return self._send(200, page.encode(), "text/html; charset=utf-8")
-        parts = u.path.strip("/").split("/")
+        parts = [unquote(p) for p in u.path.strip("/").split("/")]
         if parts[0] != "api" or len(parts) < 2:
             return self._send(404, b"not found", "text/plain")
         try:
@@ -269,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif parts[1] == "run" and len(parts) == 3:
                     data = run_kx(["show", parts[2], "--curves"]  # a live chart has the curves up to its last sample
                                   + (["--chunk", q["chunk"], "--since", q.get("since", "0")] if q.get("chunk") else []))
+                elif parts[1] == "finding" and len(parts) == 3:
+                    data = run_kx(["finding", "show", parts[2]])
                 elif parts[1] == "task" and len(parts) == 3:
                     data = run_kx(["task", "show", parts[2]])
                 elif parts[1] == "worker" and len(parts) == 3:
@@ -294,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"ok": False, "error": "forbidden origin"})
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        parts = u.path.strip("/").split("/")
+        parts = [unquote(p) for p in u.path.strip("/").split("/")]
         n = int(self.headers.get("Content-Length") or 0)
         try:
             body = json.loads(self.rfile.read(n) or b"{}") if n <= 1 << 20 else None

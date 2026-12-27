@@ -19,6 +19,8 @@ def get(store: Store, ref) -> dict:
     key = store.resolve(ref, "findings")
     d = dict(store.one("SELECT * FROM findings WHERE id=?", (key,)))
     d["evidence"] = loads(d["evidence"]) or []
+    d["permanent"] = store.portable("findings", key)
+    d["evidence_refs"] = [store.portable("runs", run) for run in d["evidence"]]
     d["tags"] = _tags(store, key)
     return d
 

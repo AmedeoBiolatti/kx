@@ -7,8 +7,7 @@ cap. Kaggle's own limits (daily submissions) are not budgets and always apply.
 comp.yaml is shared by everyone on the project, so each cap counts what its metric is paid from (SCOPES): the team's
 submission slots, a person's Kaggle GPU quota, worker tokens and paid hosts (all machines with their machine.yaml
 `user:`), this machine's GPUs. `budgets.scope: {tokens: team}` changes one. A worker's own cap counts that worker on
-this machine. Usage comes from the logs this machine has: another machine's since its last `kx sync` is not counted
-yet.
+this machine. Other machines' usage counts once their records arrive.
 """
 
 from __future__ import annotations

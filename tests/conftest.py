@@ -56,7 +56,8 @@ def own_hosts(tmp_path, monkeypatch):
     monkeypatch.setattr(hosts, "KNOWN_HOSTS", tmp_path / "kx-config" / "known_hosts")
     from kx import sandbox  # nor its machine role
     monkeypatch.setattr(sandbox, "MACHINE_FILE", tmp_path / "kx-config" / "machine.yaml")
-    monkeypatch.delenv("KX_ROLE", raising=False)
+    for key in ("KX_ROLE", "KX_MACHINE", "KX_AUTO_IMPORT", "KX_GIT_REMOTE", "KX_STORAGE"):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("KX_NOTIFY", "off")  # nor a notice on this desktop or phone
     from kx.ledger import projects  # nor its list of competitions
     monkeypatch.setattr(projects, "FILE", tmp_path / "kx-cache" / "projects.json")
@@ -113,6 +114,12 @@ def commit(root: Path, msg="change"):
 
 
 P = kx.Protocol("cv3", metric="auc", folds="f1")
+
+
+def job_dir(run):
+    with Store(config.load()) as st:
+        row = st.get_run(st.resolve(run))
+        return f"{row['id']}-{row['uid']}"
 
 
 def scored_run(hyp, folds, protocol=P, **kw):

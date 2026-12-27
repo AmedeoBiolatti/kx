@@ -13,7 +13,7 @@ from kx.ledger.config import KxError
 from kx.ledger.store import Store, open_store
 from kx.remote import execute, hosts
 
-from conftest import P, commit, run_kx, submittable
+from conftest import job_dir, P, commit, run_kx, submittable
 from test_remote import TRAIN
 
 BIG_TRAIN = TRAIN.replace('    print("done training")',
@@ -72,7 +72,7 @@ def test_keep_here_brings_everything_back_and_clears_the_host(boxes, comp, capsy
     with open_store() as st:
         d = st.run_dir(out["run"])
     assert (d / "model.pt").stat().st_size == 8192 and (d / "submission.csv").exists()
-    assert not (boxes / "box" / "demo" / "runs" / out["run"]).exists()
+    assert not (boxes / "box" / "demo" / "runs" / job_dir(out["run"])).exists()
     assert json.loads((d / "remote.json").read_text())["host_copy"] == "removed"
     code, f = run_kx("fetch", out["run"], capsys=capsys)
     assert code == 0 and f["all_here"]
@@ -87,7 +87,7 @@ def test_keep_here_leaves_on_the_host_what_has_no_room(boxes, comp, capsys, monk
         d = st.run_dir(out["run"])
     inf = json.loads((d / "remote.json").read_text())
     assert not (d / "model.pt").exists() and [x["path"] for x in inf["on_host"]] == ["model.pt"]
-    assert (boxes / "box" / "demo" / "runs" / out["run"]).exists() and "host_copy" not in inf
+    assert (boxes / "box" / "demo" / "runs" / job_dir(out["run"])).exists() and "host_copy" not in inf
 
 
 def test_a_full_store_refuses_runs_and_downloads(comp, capsys, monkeypatch):

@@ -71,13 +71,14 @@ def _actions(store: Store, x: dict) -> list[dict]:
         return [act("Stop the worker", ["stop", x["fix"].split()[-1]])] if x["fix"].startswith("kx stop ") else []
     if k == "task_waits_on_you":
         t = _task(store, ref)
-        if t is None:
+        from kx.ledger.reconcile import conflicted_tasks
+        if t is None or t["uid"] in conflicted_tasks(store):
             return []
         who = decide.resumer(store, t["id"])
         resume = ["spawn", ref, "-w", who] if who else None
-        argv = decide.command(t["waiting_on"])
-        if argv:
-            return [act(LABEL[decide.verb(argv)], ["approve", ref, "--yes"], preview=["approve", ref], primary=True,
+        request = decide.command(t["waiting_on"])
+        if request:
+            return [act(LABEL[request.words], ["approve", ref, "--yes"], preview=["approve", ref], primary=True,
                         resume=resume),
                     act("Decline", ["answer", ref], input="Why not? The agent that resumes the task reads it",
                         resume=resume)]

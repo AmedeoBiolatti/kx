@@ -14,10 +14,10 @@ from kx.views.text import emit_json, kv
 AREAS = (views, decide, runs, remote, board, kaggle, guard, workers, setup)  # the order commands appear in `kx --help`
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(parser_class=argparse.ArgumentParser) -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="one JSON document on stdout")
-    p = argparse.ArgumentParser(prog="kx", parents=[common],
+    p = parser_class(prog="kx", parents=[common],
                                 description="kx: the ledger and Kaggle interface of a competition. `kx` alone: what happened since you last looked, and what needs you (on a terminal, settle it there). `kx status`: everything going on.",
                                 epilog="exit codes: 0 ok · 1 error · 2 usage · 3 needs confirmation · 4 over budget/limit · 5 not comparable · 6 kx wait: failed or stalled instead")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
