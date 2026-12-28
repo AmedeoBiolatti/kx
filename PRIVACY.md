@@ -4,8 +4,9 @@ kx is a command-line tool for Kaggle work. It has no hosted collection service, 
 The local store holds the ledger and files. Actions you choose can send information to other services.
 
 - **Git.** `kx push` publishes competition records to `kx/log` on your Git remote. They include commands,
-  run configuration and environment details, author and machine names, scores, notes, tasks, findings,
-  submissions, budget use and file manifests. Anyone with repository access may read the history.
+  run configuration, author and machine names, scores, notes, tasks, findings, submissions, budget use
+  and file manifests. The environment summary includes the Python executable path, hostname and GPU
+  details when available. Anyone with repository access may read the history.
   Corrections append new records. Prior versions remain in Git. Use a private repo and keep secrets out of
   recorded fields.
 - **File storage.** `kx pin` records your selection locally. With shared storage configured, `kx push` uploads
@@ -30,6 +31,11 @@ The local store holds the ledger and files. Actions you choose can send informat
   recorded inputs. Full package inventories and probe archives stay in the local store unless explicitly
   shared. A probe can include untracked files. Review them before pinning or promoting. Only replay trusted
   code. A local replay can access your files and credentials just like a local `kx exec`.
+- **Predictions.** Git records metric and protocol names, aggregate and per-fold scores, fold names, output
+  column names, row counts, digests and blend membership. Prediction CSVs contain row IDs, targets, folds
+  and model outputs. Review these before pinning `predictions/`. A remote ensemble receives the selected
+  CSVs and manifests. The dashboard reads local files for previews. A saved blend can create a submission
+  candidate locally. Actual submission and sharing of submitted files follow the existing Kaggle workflow.
 - **Other services.** Kaggle actions use your Kaggle credentials. Configured workers use their harness providers.
   If enabled, ntfy receives notice text, which can include task, run or submission names and pending requests.
 

@@ -351,6 +351,24 @@ details.table-view summary { cursor: pointer; color: var(--muted); font-size: 12
 .replay-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); }
 .replay-item .cmd { font-size: 12px; }
 .replay-item .wrap { min-width: 0; }
+.trace-row { padding: 10px 0; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
+.trace-row .text-link { overflow-wrap: anywhere; }
+.trace-meta, .mix-controls, .mix-member, .mix-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.trace-meta { margin: 4px 0; font-size: 13px; }
+.trace-meta .cmd { font-size: 12px; }
+.trace-data { border-left: 2px solid var(--border); padding-left: 12px; margin: 8px 0 0 4px; }
+.trace-issue { padding: 7px 10px; margin-top: 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn-ink); }
+.mix-grid { margin: 8px 0 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 20px; }
+.mix-member { padding: 6px 0; border-bottom: 1px solid var(--grid); gap: 6px; }
+.mix-member label { flex: 1; min-width: 64px; overflow-wrap: anywhere; }
+.mix-member input { width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--surface); font-variant-numeric: tabular-nums; }
+.mix-result { margin: 12px 0 6px; padding: 10px 12px; background: var(--sunken); border-radius: 8px; gap: 10px 22px; }
+.mix-result b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.mix-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px 22px; }
+.mix-tables > div { min-width: 0; overflow-x: auto; }
+.mix-tables th, .mix-tables td { padding: 6px; }
+.mix-bar { display: flex; gap: 2px; height: 7px; margin: 10px 0; overflow: hidden; border-radius: 4px; }
+.mix-bar span { min-width: 1px; }
 .portable .copy { padding: 3px 7px; color: var(--ink-2); font: 12px/1.45 system-ui, sans-serif; margin: 0; }
 .copy:hover { color: var(--accent-ink); border-color: var(--accent); }
 /* a run's config and metrics: one key a row, several columns of them */
@@ -1225,6 +1243,67 @@ function numberGrid(obj) {
   return h("div", { class: "kvgrid" }, Object.entries(obj).map(([k, v]) => h("div", {}, h("span", { class: "k", title: k }, k),
     h("span", { class: "v", title: typeof v === "number" ? String(v) : null }, typeof v === "number" ? fmt(v) : cellText(v)))));
 }
+function evidenceBox(ref, sheet, p) {
+  const content = h("div", { "aria-live": "polite" });
+  const caption = p?.version === 1 && Number.isInteger(p.rows) && Number.isInteger(p.test_rows) ? p.rows.toLocaleString() + " OOF · " +
+    p.test_rows.toLocaleString() + " test · " + p.metric + " " + fmt(p.score, 7) : "";
+  const toggle = h("button", { class: "btn", "aria-expanded": "false", onclick: async () => {
+    if (sheet.trace) { delete sheet.trace; paint(); return; }
+    toggle.disabled = true;
+    try { sheet.trace = await api("evidence?ref=" + encodeURIComponent(ref), {}); paint(); }
+    catch (e) { content.replaceChildren(errBox(e)); }
+    finally { toggle.disabled = false; }
+  } }, "Trace evidence");
+  function paint() {
+    const d = sheet.trace;
+    toggle.setAttribute("aria-expanded", String(!!d));
+    toggle.textContent = d ? "Hide evidence" : "Trace evidence";
+    if (!d) { content.replaceChildren(); return; }
+    const runLink = r => textButton(r.id, () => showRun(r.permanent), r.permanent);
+    const sources = d.runs.filter(r => r.depth === 1 && r.predictions);
+    const candidates = sources.length > 1 ? sources : d.runs.filter(r => !r.depth && r.predictions);
+    const compare = candidates.length > 1 && candidates.length <= CMP_MAX ?
+      h("button", { class: "btn", onclick: () => { setSelection(candidates.map(x => x.id)); showCompare(); } },
+        "Compare " + candidates.length + " models") : null;
+    const nodes = d.runs.map(r => {
+      const sc = r.scores.map(s => s.protocol + " " + fmt(s.value, 7)).join(" · ");
+      const links = r.sources.map(s => h("div", { class: "trace-meta" }, h("span", { class: "dim" },
+        s.relation === "member" ? fmt(s.weight * 100, 4) + "% from" : s.relation), runLink(s),
+        s.files ? h("span", { class: "dim" }, plural(s.files.length, "file")) : null));
+      const stats = r.predictions;
+      const fetch = stats && !stats.local && stats.published ? copyBtn("kx fetch " + r.permanent + " predictions", "Copy fetch") : null;
+      return h("div", { class: "trace-row" },
+        h("div", { class: "trace-meta" }, r.permanent === ref ? h("strong", {}, r.id) : runLink(r),
+          badge(r.status, RUN_KIND[r.status]), h("span", { class: "dim" }, r.depth ? "Source · level " + r.depth : "Linked run"),
+          h("span", { class: "cmd dim" }, r.git_sha?.slice(0, 10)), copyBtn(r.permanent, "Copy ID")),
+        r.permanent !== ref ? h("div", {}, r.hypothesis || "") : null,
+        sc ? h("div", { class: "cmd" }, sc) : null,
+        stats ? h("div", { class: "trace-meta dim" }, stats.rows.toLocaleString() + " OOF · " +
+          stats.test_rows.toLocaleString() + " test · " + (stats.local ? "here" : "missing here") +
+          (stats.published ? " · published" : " · unpublished"), fetch) : null,
+        links.length ? h("div", { class: "trace-data" }, links) : null,
+        r.inputs.length ? h("details", {}, h("summary", {}, plural(r.inputs.length, "recorded input")),
+          r.inputs.map(i => h("div", { class: "trace-meta" }, h("span", { class: "cmd" }, i.path),
+            h("span", { class: "dim", title: i.sha256 }, String(i.sha256).slice(0, 12) + " · " +
+              (i.local ? "here" : i.published ? "published" : "missing"))))) : null);
+    });
+    const related = (title, items) => items.length ? h("div", { class: "trace-row" },
+      h("strong", {}, title), items) : null;
+    content.replaceChildren(h("div", {}, h("div", { class: "command-line" },
+      copyBtn("kx evidence " + ref, "Copy command"), compare),
+      d.warnings.map(w => h("div", { class: "trace-issue wrap" }, w)), nodes,
+      d.truncated ? h("p", { class: "dim" }, "Showing three levels. Open a source to trace it further.") : null,
+      related("Used by", d.children.map(r => h("div", { class: "trace-meta wrap" }, runLink(r), r.hypothesis))),
+      related("Findings", d.findings.filter(f => f.permanent !== ref).map(f => h("div", { class: "trace-meta wrap" },
+        textButton(f.id, () => showFinding(f.permanent)), badge(f.status), f.text))),
+      related("Submissions", d.submissions.filter(s => s.permanent !== ref).map(s => h("div", { class: "trace-meta wrap" },
+        textButton(s.id, () => showSub(s.permanent)), badge(s.status, SUB_KIND[s.status]), s.run,
+        s.public != null ? "Public " + fmt(s.public, 7) : null, s.private != null ? "Private " + fmt(s.private, 7) : null)))));
+  }
+  if (sheet.trace) paint();
+  return h("div", { class: "card replay" }, h("div", { class: "replay-head" }, h("strong", {}, "Evidence"),
+    h("span", { class: "dim" }, caption), toggle), content);
+}
 function jobBox(r, sheet) {
   const j = r.job;
   const warnings = ["elsewhere", "stale", "unreachable"];
@@ -1312,6 +1391,7 @@ async function showRun(ref, push = true) {
     const stats = runStats(r, cur.counters, cur.all);
     if (stats) out.push(stats);
     if (r.job) out.push(jobBox(r, sheet));
+    out.push(evidenceBox(r.permanent || r.run, sheet, r.env?.predictions));
     if (r.error) out.push(h("h2", {}, "Error"), h("pre", { class: "error-box" }, r.error.slice(-3000)));
     if (r.scores && r.scores.length) out.push(h("h2", {}, "Scores"), table([["protocol"], ["score", "num"], ["n", "num"]], r.scores.map(x => [h("span", { class: "id" }, x.protocol), score(x.value, x.se), x.n ?? ""])));
     if (cur.node) out.push(cur.node);
@@ -1374,6 +1454,7 @@ function clearTrainingData() {
   protosCache = null;
 }
 function resetCompare() {
+  cmp.mix = null;
   clearTrainingData(); cmp.colors.clear(); cmp.hidden.clear(); cmp.query = ""; cmp.n = LIST_PAGE; zooms.clear();
   ws.query = ""; ws.status = "all"; ws.live = false;
 }
@@ -1527,6 +1608,70 @@ function compareCharts(vis, an, total) {
   return box;
 }
 
+function ensembleBox(runs) {
+  const refs = runs.map(r => r.permanent), key = JSON.stringify([COMP, ...runs.map(r => [r.permanent, r.env.predictions.files])]);
+  if (cmp.mix?.key !== key) cmp.mix = { key, weights: runs.map(() => "1"), oof: false };
+  const mix = cmp.mix;
+  const names = new Map(refs.map((ref, i) => [ref, runs[i].run]));
+  const result = h("div", { "aria-live": "polite" });
+  const bar = h("div", { class: "mix-bar", "aria-hidden": "true" });
+  function drawWeights() {
+    const weights = mix.weights.map(Number), sum = weights.reduce((s, v) => s + v, 0);
+    const valid = weights.every(v => Number.isFinite(v) && v > 0) && Number.isFinite(sum);
+    button.disabled = !valid || !!mix.busy;
+    bar.replaceChildren(...(valid ? weights.map((v, i) => h("span", { style: "background:" + cmpColor(runs[i].run) +
+      ";flex:" + v / sum })) : []));
+    for (let i = 0; i < runs.length; i++) parts[i].textContent = valid ? fmt(100 * weights[i] / sum, 3) + "%" : "–";
+  }
+  function reset() { mix.report = null; mix.error = null; result.replaceChildren(); drawWeights(); }
+  function render(d) {
+    const diff = v => h("span", { style: v ? "color:var(" + (v > 0 ? "--good-ink" : "--crit-ink") + ")" : "" },
+      v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, 6));
+    const stat = (title, value) => h("span", {}, h("span", { class: "dim" }, title), h("b", {}, value));
+    const gains = Object.values(d.fold_gains).filter(Number.isFinite);
+    const pair = p => [h("span", { class: "id", title: names.get(p.left) + " · " + names.get(p.right) },
+      names.get(p.left).split("-")[0] + " / " + names.get(p.right).split("-")[0]), fmt(p.prediction, 4), fmt(p.residual, 4)];
+    result.replaceChildren(h("div", { class: "mix-result" },
+      stat(d.metric.toUpperCase() + " · pooled OOF", fmt(d.score, 7)),
+      stat("Gain vs " + names.get(d.best).split("-")[0], diff(d.gain)),
+      stat("Improved folds", gains.length ? gains.filter(g => g > 0).length + " / " + gains.length : "–")),
+      h("div", { class: "mix-tables" },
+        h("div", {}, table([["Fold"], ["Score", "num"], ["Gain", "num"]],
+          Object.entries(d.breakdown).map(([k, v]) => [k, fmt(v, 6), diff(d.fold_gains[k])]))),
+        h("div", {}, table([["Pair"], ["Prediction r", "num"], ["Residual r", "num"]], d.pairs.map(pair)))),
+      h("p", { class: "dim" }, "Positive gain means improvement over the best single model. Correlations use matched OOF rows."),
+      h("div", { class: "command-line" }, h("span", { class: "cmd wrap" }, d.command), copyBtn(d.command, "Copy command")),
+      h("div", { class: "dim" }, "Run in the CLI to save " + (d.test_rows ? "the blend and submission.csv." : "the validation blend.") + " Nothing is submitted."));
+  }
+  const button = h("button", { class: "btn", onclick: async () => {
+    const query = new URLSearchParams({ runs: refs.join(","), weights: mix.weights.join(","), oof: mix.oof ? "1" : "0" });
+    mix.busy = true; mix.error = null; mix.report = null; mix.paint();
+    try { mix.report = await api("ensemble?" + query, {}); }
+    catch (e) { mix.error = e; }
+    finally { mix.busy = false; mix.paint(); }
+  } }, "Preview blend");
+  const parts = runs.map(() => h("span", { class: "dim" }));
+  const fields = runs.map((r, i) => h("input", { id: "weight-" + i, type: "number", min: 0, step: "any",
+    value: mix.weights[i], "aria-label": "Weight for " + r.run,
+    oninput: e => { mix.weights[i] = e.target.value; reset(); } }));
+  const check = h("input", { type: "checkbox", checked: mix.oof, onchange: e => { mix.oof = e.target.checked; reset(); } });
+  // Training can redraw while a large set is being read. Update the current controls when the request ends.
+  mix.paint = () => {
+    button.textContent = mix.busy ? "Verifying predictions…" : "Preview blend";
+    fields.forEach(input => { input.disabled = !!mix.busy; }); check.disabled = !!mix.busy; drawWeights();
+    if (mix.report) render(mix.report);
+    else result.replaceChildren(...(mix.error ? [errBox(mix.error)] : []));
+  };
+  mix.paint();
+  return h("div", { class: "card" },
+    h("h2", {}, "Ensemble preview", h("span", { class: "h2sub" }, plural(runs.length, "visible model") + " with predictions")),
+    h("div", { class: "mix-grid" }, runs.map((r, i) => h("div", { class: "mix-member" },
+      h("i", { class: "dot", style: "--c:" + cmpColor(r.run) }),
+      h("label", { for: "weight-" + i, title: r.hypothesis }, r.run), fields[i], parts[i]))), bar,
+    h("div", { class: "mix-controls" }, button, h("label", {}, check, " OOF only"),
+      h("span", { class: "dim" }, "Positive weights · local files only")), result);
+}
+
 // The charts, then scores and config side by side, of the runs shown in the Training tab (the first is the baseline).
 function compareSections(runs, verdicts, refId) {
   const out = [], base = runs[0];
@@ -1534,13 +1679,15 @@ function compareSections(runs, verdicts, refId) {
     return [r.run, Object.fromEntries(Object.keys(pts).map(k => [k, analyzeCurve(pts[k], times[k])]))]; }));
   const vis = runs.filter(r => !cmp.hidden.has(r.run));
   const charts = compareCharts(vis, an, vis.length);
+  const blendable = vis.filter(r => r.status === "done" && r.env?.predictions?.version === 1);
+  if (blendable.length >= 2) out.push(ensembleBox(blendable));
   const missing = vis.filter(r => (r.shared_files || []).some(f => f.path === "metrics.jsonl" && !f.local && !f.pending));
   if (missing.length) out.push(h("div", { class: "card" }, h("h2", {}, "Curves available from shared storage"),
     missing.map(r => h("div", { class: "command-line" }, textButton(r.run, () => showRun(r.run)), h("span", { class: "cmd" }, `kx fetch ${r.permanent} --records`),
       copyBtn(`kx fetch ${r.permanent} --records`, "Copy"))),
     h("span", { class: "dim" }, "Run the command in this competition, then refresh Training.")));
   if (charts) out.push(charts);
-  else if (!missing.length) out.push(h("div", { class: "card" }, h("div", { class: "empty" }, !vis.length ?
+  else if (!missing.length && blendable.length < 2) out.push(h("div", { class: "card" }, h("div", { class: "empty" }, !vis.length ?
     "Every run is hidden. Select a color to show it." : "No local curves for these runs. Use r.step() during training to log a curve.")));
 
   // scores, reported metrics and counters side by side; numbers after the baseline say how far from it they are
@@ -1717,6 +1864,7 @@ async function showTask(id, push = true) {
     sheet.permanent = t.permanent;
     const out = [h("h3", {}, `${t.id} ${t.title}`), h("div", { style: "margin:6px 0 12px" }, badge(t.status + (t.result ? ` · ${t.result}` : ""), TASK_KIND[t.status]), h("span", { class: "dim" }, `  p${t.priority}${t.owner ? " · " + t.owner : ""}`))];
     out.push(portableId(t.permanent, "kx task show"));
+    out.push(evidenceBox(t.permanent || t.id, sheet));
     out.push(kv([[waits(t) && waits(t).startsWith("can go on") ? "can go on" : "waiting on", waits(t) ? waits(t).replace(/^(waits on|can go on:) /, "") : null], ["depends on", (t.depends || []).join(", ") || null], ["branch", t.branch], ["worktree", t.worktree ? h("span", { class: "cmd" }, t.worktree) : null]]));
     if (t.body) out.push(h("h2", {}, "Description"), h("div", { class: "wrap", style: "white-space:pre-wrap" }, t.body));
     if (t.outcome) out.push(h("h2", {}, "Outcome"), h("div", { class: "wrap", style: "white-space:pre-wrap" }, t.outcome));
@@ -1737,6 +1885,7 @@ async function showSub(id, push = true) {
     const out = [h("h3", {}, `${s.id} `, badge(s.status, SUB_KIND[s.status])), h("div", { class: "dim", style: "margin:6px 0 12px" },
       s.run_id ? h("a", { class: "ext", href: "#", onclick: e => { e.preventDefault(); showRun(rid(s.run_id)); } }, rid(s.run_id)) : "external", " · ", agoEl(s.created), ` · by ${s.actor || "–"}`)];
     out.push(portableId(s.permanent, "kx subs"));
+    out.push(evidenceBox(s.permanent || s.id, sheet));
     out.push(kv([["public", fmt(s.public, 6)], ["private", s.private != null ? fmt(s.private, 6) : null], ["message", s.message], ["why", s.why], ["expect", s.expect], ["error", s.error], ["target", s.target ? h("span", { class: "cmd" }, s.target) : null],
       ["on Kaggle", [ext(L().submissions, "submissions page"), kernelUrl(s.target) ? [" · ", ext(kernelUrl(s.target), "kernel")] : null]]]));
     {
@@ -2616,7 +2765,8 @@ function showFinding(id, push = true) {
       portableId(f.permanent, "kx finding show"),
       h("div", { class: "note wrap" }, f.text),
       f.review_note ? h("div", { class: "note wrap" }, f.review_note) : "",
-      h("h2", {}, "Evidence"),
+      evidenceBox(f.permanent || f.id, sheet),
+      h("h2", {}, "Linked runs"),
       ...f.evidence.map((n, i) => h("div", { class: "note wrap" },
         h("button", { class: "btn", onclick: () => showRun(rid(n)) }, rid(n)), " ", f.evidence_refs[i], copyBtn(f.evidence_refs[i], "Copy ID")))];
   }, "finding=" + encodeURIComponent(id), false, false, push);

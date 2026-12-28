@@ -81,6 +81,14 @@ class Run:
         """A table (rows of dicts, rows with `columns`, or a DataFrame) shown with the run (kx show, the dashboard)."""
         return objects.log_table(self, name, rows, columns)
 
+    def predictions(self, oof, *, test=None, metric=None, protocol=None, id_col="id", fold_col="fold",
+                    target_col="target", prediction_col="prediction", test_prediction_col=None, submission_col=None):
+        """Log one set of out-of-fold predictions and optional test predictions. Accept CSVs or mapping rows."""
+        from kx.runs import predictions
+        return predictions.write(self, oof, test=test, metric=metric, protocol=protocol, id_col=id_col, fold_col=fold_col,
+                                 target_col=target_col, prediction_col=prediction_col,
+                                 test_prediction_col=test_prediction_col, submission_col=submission_col)
+
     def artifact(self, name: str, src: str | Path | None = None) -> Path:
         """Path for an artifact in the run dir; copies `src` there when given."""
         dst = self.dir / name
@@ -364,6 +372,9 @@ def _ingest_extras(store: Store, r: Run, stamp=None):
 def ingest(store: Store, r: Run, *, stamp=None) -> int:
     """Record what a non-Python command wrote to the run dir (scores.json: a list or one entry), once."""
     _ingest_extras(store, r, stamp)
+    if (r.dir / "predictions/kx-v1.json").exists():
+        from kx.runs import predictions
+        predictions.ingest(store, r, stamp)
     path = r.dir / "scores.json"
     if not path.exists():
         return 0

@@ -128,6 +128,72 @@ Ordinary file reads, external services and environment variables are outside thi
 what can be restored. Compare the new scores to test whether the result holds.
 See [moving a run between machines](docs/collab.md#moving-a-run-between-machines).
 
+### Trace evidence
+
+```bash
+kx evidence F12                        # the finding, its runs, inputs, scores and submissions
+kx evidence laptop/r42 --depth 2       # parents, source models and runs that used this one
+kx evidence S5 --json                  # submission and artifact digest back to the model
+kx evidence T4                         # the task's runs and findings
+```
+
+Each link includes a local name and a permanent reference. An input stays linked to its producer by UID
+when another clone assigns it a different number. A run used twice in the same graph appears once, with
+both links preserved. The graph shows up to three levels of sources by default. It flags incomplete runs,
+probes, missing inputs and findings without a shared validation protocol. The file indicators use size and
+the last fetched manifests. Use `kx check R` to verify recorded inputs and `kx predictions R --verify`
+to verify its prediction files.
+
+### Out-of-fold predictions and ensembles
+
+Save each model's predictions once. For **out-of-fold** (OOF) predictions, each example must come from a
+fold that the model held out during training.
+The OOF input needs an ID, fold, target and prediction per row. Optional test data needs an ID and prediction.
+Use UTF-8 CSVs, pandas or Polars DataFrames, or iterables of dictionaries. Only the selected columns are saved.
+
+```python
+import kx
+
+with kx.run("trees", config={"depth": 7}) as r:
+    r.predictions("oof.csv", test="test.csv", metric="auc", protocol="grouped-v2",
+                  id_col="customer_id", target_col="churn", prediction_col="probability")
+```
+
+You can also attach files to an existing completed run. The defaults are `id,fold,target,prediction`
+for OOF and `id,prediction` for test. Pass `--id-col`, `--fold-col`, `--target-col`, `--prediction-col`
+and `--test-prediction-col` to map other headers.
+
+```bash
+kx predictions r7 --oof trees.csv --test trees_test.csv --metric auc --protocol grouped-v2
+kx predictions r8 --oof linear.csv --test linear_test.csv --metric auc --protocol grouped-v2
+kx predictions                         # scores, validation versions and file availability
+kx ensemble r7 r8 --weights 3 2         # preview 60% trees and 40% linear
+kx ensemble r7 r8 --weights 3 2 --yes   # create a new tracked run
+```
+
+The preview reports the pooled score, gain against the best single model, per-fold gains and pairwise
+Pearson correlations of predictions and residuals. Positive gain means improvement for either metric
+direction. A constant series has no defined correlation. Weights must be finite and positive. kx normalizes
+them and defaults to equal weights. The default preview returns exit 3. Use `--dry-run` for exit 0.
+Trying many blends on the same folds can overfit validation. Confirm the choice on fresh data.
+
+kx aligns rows by ID and checks exact target and fold assignments, the data version, metric and optional
+validation scheme. CSV IDs are strings, so `001` stays distinct from `1`. Two runs with test predictions
+also need the same test IDs and submission headers. Use `--oof-only` for a validation-only blend.
+
+The computed score gets a separate `oof-<metric>@…` protocol so existing training scores are preserved.
+Supported single-output metrics are `rmse`, `mse`, `mae`, `r2`, binary `auc`, `logloss`, `brier` and
+`accuracy`. AUC averages ties. Accuracy uses a 0.5 threshold. Log loss clips probabilities at 1e-15
+and 1 − 1e-15. A fold with an undefined metric is shown as missing. The overall metric must be defined.
+Pooled AUC can differ from every fold's AUC. kx keeps the fold scores in `kx predictions R` for diagnosis
+and leaves uncertainty on the pooled score unspecified.
+
+With test data the new run writes `submission.csv` in the first member's original test order, using the
+ID and target column names. Override the latter at registration with `--submission-col`. Nothing is
+submitted. Use `kx evidence R` to see the members and weights, `kx check R` to verify inputs and
+`kx rerun R` to repeat the blend. Saving supports `--on HOST`, `--timeout`, `--detach` and `--publish`.
+See [sharing predictions](docs/collab.md#sharing-predictions) before publishing any labels.
+
 ## Dashboard
 
 `kx dashboard` serves a local page (Status, Training, Runs, Tasks, Findings, Submissions) over the same data as
@@ -143,6 +209,9 @@ In [NextCode](https://github.com/AmedeoBiolatti/nextcode), the dashboard is one 
 - **Status** shows recent changes, live runs, decisions and sharing. Open **Sharing** to filter files by
   availability, copy commands for missing files and check which pins still need a push. Run links use portable
   references so teammates can open the same evidence even when local numbers differ.
+- **Trace evidence** in the run, finding, task and submission drawers opens the linked records. In
+  **Training**, select at least two completed models with predictions. Set weights and click **Preview blend**
+  to check local files and compare scores. Copy the command to save the blend in the CLI.
 - **Training** works like wandb: the runs that log curves on the left (state, when, how long, host, score; filter,
   or order by the curves they share), and the curves of up to 8 shown runs overlaid on the right, grouped by prefix
   (`train/`, `val_`), then their scores with `kx compare`'s verdict against a baseline, metrics, and what differs in

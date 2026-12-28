@@ -79,6 +79,14 @@ with kx.run("what this run tests", config=cfg, seed=cfg["seed"], tags=["algorith
   `kx pin R code`. Preview `kx rerun R` or `kx promote R` and review the code before adding `--yes`.
   Reruns get a new ID and link to R. Promotion commits the probe to a new local branch and runs a clean experiment.
   Both take `--on HOST` and `--detach`. Compare the new scores before claiming a result was reproduced.
+- **Trace evidence** with `kx evidence R`, `kx evidence F1`, `kx evidence S1` or `kx evidence T1`.
+  Follow permanent references across clones. Compare only scores with matching validation protocols.
+- **Blend models** by recording `r.predictions(oof, test=test, metric="auc", protocol="split-v2")`
+  from CSV paths or mapping rows. OOF needs `id,fold,target,prediction` and test needs `id,prediction`.
+  Use the actual project metric and out-of-fold predictions. `kx predictions` lists candidates.
+  `kx ensemble R1 R2 --weights 2 1 --dry-run` checks matching rows and reports the gain. Add `--yes`
+  in place of `--dry-run` to save a new tracked blend. It never submits. The `predictions` directory
+  contains labels. Review permissions before pinning it.
 - **Scores are comparable only under the same protocol id** (`name@fingerprint`, a hash of everything passed to
   `kx.Protocol`). One protocol is the **reference**: `kx board`, `kx status` and `kx context` rank under it
   (`kx protocol list`, `kx protocol use NAME`). Scoring under a new name is a side evaluation. Never edit the

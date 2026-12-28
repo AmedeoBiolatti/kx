@@ -270,11 +270,21 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     return self._json(200, [describe(s, p) for s, p in self.comps.items()])
             root = self._root(q)
-            if parts[1] == "check":
+            if parts[1] in ("check", "evidence", "ensemble"):
                 # Hashing large inputs can take a while. Explicit paths let other requests keep the CLI lock.
                 from kx.ledger.store import Store
                 from kx.runs.checks import check
                 with Store(config.load(root)) as st:
+                    if parts[1] == "evidence":
+                        from kx.runs.evidence import trace
+                        return self._json(200, trace(st, need(q, "ref")))
+                    if parts[1] == "ensemble":
+                        from kx.runs.ensemble import preview
+                        runs = need(q, "runs").split(",")
+                        if len(runs) > 8:
+                            raise KxError("select at most eight runs in Training")
+                        weights = q["weights"].split(",") if q.get("weights") else None
+                        return self._json(200, preview(st, runs, weights, oof_only=q.get("oof") == "1"))
                     return self._json(200, check(st, need(q, "run")))
             with LOCK:
                 os.chdir(root)
