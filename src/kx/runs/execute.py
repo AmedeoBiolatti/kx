@@ -115,6 +115,7 @@ def with_capture(env: dict) -> dict:
 
 
 SILENT_RUN_S = 120  # a run longer than this without progress gets a hint
+ENSEMBLE_CMD = ["python", "-m", "kx.runs.ensemble"]
 
 
 def _signal_group(p, sig) -> None:
@@ -150,6 +151,10 @@ def run_command(cmd: list[str], *, hypothesis: str | None = None, kind: str = "e
         env["PYTHONPATH"] = os.pathsep.join(paths + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
         env["UV_PROJECT_ENVIRONMENT"] = str(tree / ".venv")
     env = with_capture(env)
+    # Keep the ledger command portable. Built-in blends (including replays) need only
+    # kx's own interpreter, which may be installed independently of the project.
+    if cmd[:3] == ENSEMBLE_CMD:
+        cmd = [sys.executable, *cmd[1:]]
     code, error = None, None
     began = time.monotonic()
     try:

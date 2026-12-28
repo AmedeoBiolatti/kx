@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import shlex
 
 from kx.cli import runs
@@ -100,11 +99,7 @@ def register(cmd, group, action):
                         ("promote", "commit a probe on a new branch and run it as a new experiment")):
         p = cmd(name, cmd_replay, help_)
         p.add_argument("run")
-        p.add_argument("--on", metavar="HOST", help="use this executor, with the same rules as kx exec")
-        p.add_argument("--timeout", type=float, help="limit the command to this many seconds")
-        p.add_argument("--detach", action="store_true", help="return after the run starts")
-        p.add_argument("--publish", action="store_true", help="with --on --detach, publish pending metadata after launch")
-        p.add_argument("--detached-to", help=argparse.SUPPRESS)
+        runs.execution_flags(p)
         mode = p.add_mutually_exclusive_group()
         mode.add_argument("--dry-run", action="store_true", help="show the plan and exit successfully if feasible")
         mode.add_argument("--yes", action="store_true", help="fetch recorded inputs and run the reviewed code")

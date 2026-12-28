@@ -133,6 +133,42 @@ and timeout. Connection details stay in the local host configuration and ignored
 with the receipt **and** access to that SSH account can collect or stop the job. Restrict both accordingly.
 Colab sessions and jobs launched before 3.4 can only be collected by their original controller.
 
+## Sharing predictions
+
+`kx push` shares summaries in Git. Prediction rows live in the run's `predictions/` directory.
+The OOF CSV includes **IDs and target labels**. Check competition rules and file permissions first.
+Each member's directory includes the canonical data and a small manifest used during replay.
+
+```bash
+# Original clone, after recording two models with r.predictions(...)
+git push
+kx predictions r7 --verify
+kx predictions r8 --verify
+kx pin r7 predictions
+kx pin r8 predictions
+kx push
+
+# Other clone
+git fetch
+kx pull
+kx predictions
+kx fetch laptop/r7 predictions
+kx fetch laptop/r8 predictions
+kx ensemble laptop/r7 laptop/r8 --weights 2 1 --dry-run
+kx ensemble laptop/r7 laptop/r8 --weights 2 1 --yes
+```
+
+A preview reads local files only. Saving a blend can fetch missing inputs and checks their recorded
+hashes. The new run has its own ID, a replay recipe and a prediction set. To share the resulting rows,
+pin its `predictions` directory too. Pin `submission.csv` separately to share an unsubmitted candidate.
+For OOF-only work, you can pin just `predictions/kx-v1.json` and `predictions/oof.csv` and use
+`--oof-only`. When a large output is still on an executor, fetch it there through the connected clone
+before pinning. Never treat a missing copy in a fresh clone as permission to replace a recorded input.
+
+Use `kx evidence F12` to trace a finding to the blend and its members. The record includes checksums
+and exact validation versions. The preview checks IDs and fold assignments, but cannot tell whether
+the training code actually held out those examples.
+
 ## Moving a run between machines
 
 Suppose a probe on the laptop used another run's model and a directory of derived features.

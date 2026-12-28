@@ -290,6 +290,10 @@ def cmd_show(a):
     lines.append(dim(f"  {d['permanent']}"))
     if job := d.get("job"):
         lines.append(dim(f"  job {job['state']} on {job['host']} · {job['next']}"))
+    predictions = (d["env"] or {}).get("predictions")
+    if isinstance(predictions, dict) and predictions.get("version") == 1:
+        lines.append(dim(f"  predictions · {predictions.get('rows')} OOF · {predictions.get('test_rows')} test"
+                         f" · kx evidence {d['run']} · kx predictions {d['run']} --verify"))
     recipe = (d["env"] or {}).get("replay", {})
     if d["parent"] and recipe.get("source"):
         action = "promoted" if recipe.get("action") == "promote" else "rerun"
@@ -613,6 +617,14 @@ def cmd_protocol(a):
     return Out({"reference": ref, "protocols": data}, table(trows, ["protocol", "scores", "last", "", "spec"]) + "\n" + foot)
 
 
+def execution_flags(s):
+    s.add_argument("--timeout", type=float, help="limit the command to this many seconds")
+    s.add_argument("--on", metavar="HOST", help="run on another machine (kx remote list)")
+    s.add_argument("--publish", action="store_true", help="with --on --detach, push all pending ledger metadata after launch")
+    s.add_argument("--detach", action="store_true", help="return after launch and collect later with kx wait R or kx remote sync")
+    s.add_argument("--detached-to", help=argparse.SUPPRESS)
+
+
 def register(cmd, group, action):
     s = cmd("exec", cmd_exec, "run any command as a tracked run")
     s.add_argument("-H", "--hypothesis")
@@ -624,12 +636,7 @@ def register(cmd, group, action):
     s.add_argument("--parent")
     s.add_argument("--config", help="JSON or @file.json")
     s.add_argument("--gpus", type=int, help="GPUs it uses: charged as gpu_hours (wall time × N)")
-    s.add_argument("--timeout", type=float, help="seconds")
-    s.add_argument("--on", metavar="HOST", help="run it on another machine (kx remote list)")
-    s.add_argument("--publish", action="store_true", help="with --on --detach, push all pending ledger metadata after launch")
-    s.add_argument("--detach", action="store_true", help="return once it started; it goes on in the background "
-                   "(kx wait R; with --on: kx remote follow / sync)")
-    s.add_argument("--detached-to", help=argparse.SUPPRESS)
+    execution_flags(s)
     s.add_argument("--needs", action="append", metavar="PATH", help="record and stage a data path (derived/fp-v1) "
                    "or one run output (laptop/r42:ckpt/best.pt) for kx.output, repeatable")
     s.add_argument("cmd", nargs=argparse.REMAINDER)
